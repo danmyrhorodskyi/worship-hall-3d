@@ -635,13 +635,13 @@ function buildStageMonitors(root, mat) {
   // Left floor wedge monitor (clean stage surface, no cable)
   const leftMon = createWedgeMonitor(mat);
   leftMon.position.set(-3.12, stageY, 2.02);
-  leftMon.rotation.y = Math.PI + 0.32;
+  leftMon.rotation.y = Math.PI - 0.32;
   root.add(leftMon);
 
   // Right floor wedge monitor
   const rightMon = createWedgeMonitor(mat);
   rightMon.position.set(-3.08, stageY, -1.68);
-  rightMon.rotation.y = Math.PI - 0.36;
+  rightMon.rotation.y = Math.PI + 0.36;
   root.add(rightMon);
 }
 
