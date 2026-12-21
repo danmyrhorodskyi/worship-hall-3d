@@ -1484,9 +1484,9 @@ function buildSeatingPews(root, mat) {
   pewsGroup.name = 'SeatingPews';
   root.add(pewsGroup);
 
-  // Two columns (left +Z, right -Z) x 7 rows = 14 pews matching the reference image
-  const rows = 7;
-  const firstRowX = -1.42;
+  // Two columns (left +Z, right -Z) x 5 rows = 10 pews (first two rows closest to stage removed)
+  const rows = 5;
+  const firstRowX = 0.5;
   const rowSpacing = 0.96;
   const columnZs = [1.58, -1.58]; // ~0.88m center aisle, ~0.53m side margins
 
