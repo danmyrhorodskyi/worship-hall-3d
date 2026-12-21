@@ -5,30 +5,37 @@ import { buildWorshipHallScene } from './scene.js';
 
 const CAMERA_PRESETS = {
   // Matches the exact 3/4 architectural studio cutaway angle of the reference photo
-  // Eye height below flat ceiling (3.55m) reveals underside ceiling LEDs and frames full plinth uncropped
   hero: {
     pos: new THREE.Vector3(12.2, 3.05, 11.9),
     target: new THREE.Vector3(-0.2, 1.38, -0.25),
+    fov: 33,
+  },
+  // Rear general broadcast camera capturing the full stage + overhead truss with margin
+  wide_rear: {
+    pos: new THREE.Vector3(5.2, 1.88, 0.0),
+    target: new THREE.Vector3(-3.6, 1.58, 0.0),
+    fov: 48,
+  },
+  // Right-wall camera a few meters from the stage edge into the hall at stage performer eye level (~2.0m)
+  right_wall: {
+    pos: new THREE.Vector3(1.55, 1.98, -2.94),
+    target: new THREE.Vector3(-4.0, 1.52, 0.25),
+    fov: 40,
   },
   stage: {
     pos: new THREE.Vector3(2.8, 1.88, 2.55),
     target: new THREE.Vector3(-4.1, 1.65, 0.0),
-  },
-  audience: {
-    pos: new THREE.Vector3(4.5, 1.52, 0.25),
-    target: new THREE.Vector3(-4.2, 1.62, 0.0),
+    fov: 35,
   },
   truss: {
     pos: new THREE.Vector3(1.85, 2.7, 2.85),
     target: new THREE.Vector3(-2.1, 2.65, 0.0),
+    fov: 35,
   },
   top: {
     pos: new THREE.Vector3(1.5, 13.0, 5.4),
     target: new THREE.Vector3(-0.3, 0.5, 0.0),
-  },
-  rear: {
-    pos: new THREE.Vector3(11.4, 3.4, -6.2),
-    target: new THREE.Vector3(-0.6, 1.2, 0.1),
+    fov: 33,
   },
 };
 
@@ -133,7 +140,7 @@ function init() {
   controls.rotateSpeed = 0.72;
   controls.zoomSpeed = 0.85;
   controls.panSpeed = 0.7;
-  controls.minDistance = 2.4;
+  controls.minDistance = 1.6;
   controls.maxDistance = 28;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.autoRotate = false;
@@ -173,6 +180,8 @@ function init() {
       toPos: preset.pos.clone(),
       fromTarget: controls.target.clone(),
       toTarget: preset.target.clone(),
+      fromFov: camera.fov,
+      toFov: preset.fov ?? 33,
     };
     requestRender(4);
   }
@@ -211,6 +220,30 @@ function init() {
   }
 
   applyLighting();
+
+  // Optional URL params for clean frameless cinematic renders (?cam=wide_rear&mood=worship&clean=1)
+  const params = new URLSearchParams(window.location.search);
+  const initialMood = params.get('mood');
+  if (initialMood && LIGHTING_MOODS[initialMood]) {
+    currentMood = initialMood;
+    applyLighting();
+  }
+  const initialCam = params.get('cam');
+  if (initialCam && CAMERA_PRESETS[initialCam]) {
+    const p = CAMERA_PRESETS[initialCam];
+    camera.position.copy(p.pos);
+    controls.target.copy(p.target);
+    camera.fov = p.fov ?? 33;
+    camera.updateProjectionMatrix();
+    controls.update();
+    requestRender(3);
+  }
+  if (params.get('clean') === '1') {
+    for (const id of ['hud-header', 'control-panel', 'hud-footer']) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    }
+  }
 
   controls.addEventListener('start', () => {
     anim = null;
@@ -332,6 +365,11 @@ function init() {
       const k = easeOutCubic(progress);
       camera.position.lerpVectors(anim.fromPos, anim.toPos, k);
       controls.target.lerpVectors(anim.fromTarget, anim.toTarget, k);
+      const nextFov = anim.fromFov + (anim.toFov - anim.fromFov) * k;
+      if (Math.abs(nextFov - camera.fov) > 1e-4) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
       if (progress >= 1) {
         anim = null;
       }

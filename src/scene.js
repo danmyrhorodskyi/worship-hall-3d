@@ -1192,61 +1192,73 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
 }
 
 /**
- * Minimalist modern matte-black suspended PA speakers with opaque full-face perforated steel mesh grille
- * (no visible internal cones/horns), mounted symmetrically over the front edge of the stage flanking the ceiling TV.
+ * Minimalist modern matte-black suspended PA speakers oriented HORIZONTALLY (landscape)
+ * with opaque full-face perforated steel mesh grille (no visible internal cones/horns),
+ * mounted symmetrically over the front edge of the stage flanking the ceiling TV.
  */
 function buildSuspendedPASpeakers(root, mat) {
   const paGroup = new THREE.Group();
   paGroup.name = 'SuspendedPASpeakers';
   root.add(paGroup);
 
-  // Tapered trapezoidal cabinet silhouette in XZ plane (narrower rear, wider front face)
+  // Tapered trapezoidal horizontal cabinet silhouette in XY plane (narrower rear -X, taller front +X)
+  // Extruded along Z (horizontal width = 0.56m)
   const cabShape = new THREE.Shape();
-  cabShape.moveTo(-0.18, -0.145);
-  cabShape.lineTo(0.18, -0.195);
-  cabShape.lineTo(0.18, 0.195);
-  cabShape.lineTo(-0.18, 0.145);
+  cabShape.moveTo(-0.17, -0.13);
+  cabShape.lineTo(0.17, -0.175);
+  cabShape.lineTo(0.17, 0.175);
+  cabShape.lineTo(-0.17, 0.13);
   cabShape.closePath();
 
+  const cabWidth = 0.56;
   const cabGeo = new THREE.ExtrudeGeometry(cabShape, {
-    depth: 0.56,
+    depth: cabWidth,
     bevelEnabled: true,
     bevelThickness: 0.012,
     bevelSize: 0.012,
     bevelSegments: 2,
   });
-  // Extrude is along +Z -> rotateX(-PI/2) puts height along +Y, X remains depth (+X = front face), Z remains width
-  cabGeo.rotateX(-Math.PI / 2);
-  cabGeo.translate(0, -0.28, 0);
+  // Center extrusion along Z so cabinet spans [-cabWidth/2, +cabWidth/2] horizontally
+  cabGeo.translate(0, 0, -cabWidth / 2);
 
-  function createMinimalBlackPA() {
+  function createHorizontalBlackPA() {
     const sp = new THREE.Group();
 
     // Vertical black steel ceiling mount pole & flange plate (stays upright while cabinet tilts)
-    const ceilingOffsetY = HALL.height - 2.94;
+    const ceilingOffsetY = HALL.height - 2.98;
+    const yokeTopY = 0.23;
+    const poleLen = Math.max(0.12, ceilingOffsetY - yokeTopY - 0.02);
     const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.017, 0.017, ceilingOffsetY - 0.18, 10),
+      new THREE.CylinderGeometry(0.017, 0.017, poleLen, 10),
       mat.darkMetal
     );
-    pole.position.set(0, 0.36 + (ceilingOffsetY - 0.18) / 2 - 0.18, 0);
+    pole.position.set(0, yokeTopY + poleLen / 2, 0);
     sp.add(pole);
 
     const flange = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.022, 0.16), mat.darkMetal);
     flange.position.set(0, ceilingOffsetY - 0.014, 0);
     sp.add(flange);
 
-    // Minimalist U-yoke embracing the top of the speaker
-    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, 0.44), mat.darkMetal);
-    yokeBar.position.set(0, 0.32, 0);
+    // Wide horizontal U-yoke embracing the left & right ends of the landscape speaker
+    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, cabWidth + 0.09), mat.darkMetal);
+    yokeBar.position.set(0, yokeTopY, 0);
     sp.add(yokeBar);
 
     for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.14, 0.02), mat.darkMetal);
-      arm.position.set(0, 0.255, s * 0.215);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.25, 0.02), mat.darkMetal);
+      arm.position.set(0, yokeTopY - 0.125, s * (cabWidth / 2 + 0.038));
       sp.add(arm);
+
+      const bolt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.028, 10),
+        mat.darkMetal
+      );
+      bolt.rotation.x = Math.PI / 2;
+      bolt.position.set(0, 0, s * (cabWidth / 2 + 0.032));
+      sp.add(bolt);
     }
 
-    // Tilted matte-black cabinet + full-face opaque perforated steel mesh grille
+    // Tilted horizontal matte-black cabinet + full-face opaque perforated steel mesh grille
     const cabPivot = new THREE.Group();
     cabPivot.rotation.z = -0.22; // angled subtly downward toward audience pews
     sp.add(cabPivot);
@@ -1257,23 +1269,26 @@ function buildSuspendedPASpeakers(root, mat) {
     cabPivot.add(cabinet);
 
     // Full-face recessed matte-black perforated acoustic mesh grille (completely hides interior drivers)
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.535, 0.365), mat.paGrille);
-    grille.position.set(0.19, 0, 0);
+    const grille = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.325, cabWidth - 0.025),
+      mat.paGrille
+    );
+    grille.position.set(0.18, 0, 0);
     cabPivot.add(grille);
 
     return sp;
   }
 
-  // Symmetrical pair of minimalist black PA speakers right over the front edge of the stage (x = -2.55),
-  // flanking the centered ceiling-hung TV (z = 0.0) cleanly under the flat ceiling
-  const leftPA = createMinimalBlackPA();
-  leftPA.position.set(-2.55, 2.94, 1.42);
-  leftPA.rotation.y = -0.18;
+  // Symmetrical pair of horizontal minimalist black PA speakers right over the front edge of the stage (x = -2.55),
+  // flanking the centered ceiling-hung TV (z = 0.0) cleanly under the flat ceiling (bevelStartZ = -1.72)
+  const leftPA = createHorizontalBlackPA();
+  leftPA.position.set(-2.55, 2.98, 1.38);
+  leftPA.rotation.y = -0.16;
   paGroup.add(leftPA);
 
-  const rightPA = createMinimalBlackPA();
-  rightPA.position.set(-2.55, 2.94, -1.42);
-  rightPA.rotation.y = 0.18;
+  const rightPA = createHorizontalBlackPA();
+  rightPA.position.set(-2.55, 2.98, -1.38);
+  rightPA.rotation.y = 0.16;
   paGroup.add(rightPA);
 }
 
@@ -1283,12 +1298,13 @@ function buildCeilingLEDs(root, mat) {
   root.add(ledGroup);
 
   const tubeMeshes = [];
+  // All utility ceiling LED battens aligned cleanly in ONE straight centerline along the hall (z = 0.0)
+  // spaced cleanly clear of the TV ceiling plate (x = -2.55) and truss (x = -1.55)
   const fixturePositions = [
-    // Spaced cleanly clear of the stage-edge TV/speakers (x=-2.55) and lighting truss (x=-1.55)
-    { x: -3.65, z: 0.42, len: 1.1 },
-    { x: -0.25, z: 0.18, len: 1.18 },
-    { x: 2.35, z: -0.2, len: 1.25 },
-    { x: -3.75, z: 2.02, len: 0.92 },
+    { x: -3.95, z: 0.0, len: 1.18 },
+    { x: -0.45, z: 0.0, len: 1.18 },
+    { x: 1.75, z: 0.0, len: 1.18 },
+    { x: 3.95, z: 0.0, len: 1.18 },
   ];
 
   for (const fx of fixturePositions) {
@@ -1494,13 +1510,13 @@ function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowPart
     softboxLights.push(spot);
   });
 
-  // Overhead ceiling LED area/point lights illuminating the wooden pew backrests & green floor
+  // Overhead ceiling LED point lights aligned directly beneath the straight centerline of LED fixtures
   const ceilingLights = [];
   const ceilingLightCoords = [
-    { x: -1.4, y: HALL.height - 0.22, z: 0.6, intensity: 11.5 },
-    { x: 0.7, y: HALL.height - 0.22, z: 0.15, intensity: 13.5 },
-    { x: 3.1, y: HALL.height - 0.22, z: -0.1, intensity: 12.0 },
-    { x: 1.5, y: HALL.height - 0.25, z: 1.85, intensity: 7.5 },
+    { x: -3.95, y: HALL.height - 0.22, z: 0.0, intensity: 9.0 },
+    { x: -0.45, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
+    { x: 1.75, y: HALL.height - 0.22, z: 0.0, intensity: 12.5 },
+    { x: 3.95, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
   ];
 
   for (const cl of ceilingLightCoords) {
