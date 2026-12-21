@@ -1227,73 +1227,95 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
 
 /**
  * Adds a third studio LED monolight (same Bowens cylindrical housing, speedring, rear cap/handle,
- * and U-yoke as on the truss) fitted with a 0.62x0.62m SQUARE softbox on a steel wall-mount boom
- * bracket on the right interior wall right behind the `right_wall` camera (x = 3.40).
- * Aimed directly at the open carpeted zone in front of the stage with zero collisions.
+ * and U-yoke as on the truss) fitted with a 0.62x0.62m SQUARE softbox on a flush 45-degree steel
+ * bracket mounted on the upper sloped section of the right wall directly above the `right_wall`
+ * camera (x = 2.45). Aimed at the open carpeted zone in front of the stage with zero collisions.
  */
 function buildWallMountedSquareSoftbox(root, mat, softboxParts) {
   const wallGroup = new THREE.Group();
   wallGroup.name = 'WallMountedSquareSoftbox';
   root.add(wallGroup);
 
-  const wallInnerZ = -HALL.width / 2 + 0.008; // -3.242 (flush inside right wall, clear of exterior shell)
-  const mountX = 3.4; // 0.95m behind the right_wall camera at x = 2.45
-  const boomY = 1.98;
-  const boomLen = 0.48;
-  const boomTipZ = wallInnerZ + boomLen; // -2.762
+  // Exact right 45-degree slope geometry matching buildDioramaShell
+  const halfW = HALL.width / 2;
+  const dz = HALL.bevelStartZ - -halfW; // 1.53
+  const dy = HALL.height - HALL.eaveHeight; // 1.34
+  const slopeAngle = Math.atan2(dy, dz); // ~41.2 deg
 
-  // 1. Matte-black steel wall flange plate + 4 silver hex anchor bolts
-  const flange = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.016), mat.darkMetal);
-  flange.position.set(mountX, boomY - 0.02, wallInnerZ + 0.008);
+  // Mount at t = 0.78 up the sloped wall directly above the right_wall camera (x = 2.45)
+  const t = 0.78;
+  const mountX = 2.45;
+  const mountZ = -halfW + t * dz;
+  const mountY = HALL.eaveHeight + t * dy;
+
+  // Inward normal perpendicular to the right sloped ceiling (pointing down and +Z into room)
+  const nY = -Math.cos(slopeAngle);
+  const nZ = Math.sin(slopeAngle);
+  const armLen = 0.14;
+
+  // 1. Flush 45-degree steel wall flange plate + 4 hex anchor bolts + perpendicular boom + gusset brace
+  // Local frame matches slopeGroup (rotation.x = -slopeAngle): local -Y points straight into the room, +Z runs up the slope
+  const slopeAnchor = new THREE.Group();
+  slopeAnchor.position.set(mountX, mountY, mountZ);
+  slopeAnchor.rotation.x = -slopeAngle;
+  wallGroup.add(slopeAnchor);
+
+  const flange = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.26), mat.darkMetal);
+  flange.position.set(0, -0.01, 0);
   flange.castShadow = true;
   flange.receiveShadow = true;
-  wallGroup.add(flange);
+  slopeAnchor.add(flange);
 
   const boltGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.014, 6);
-  boltGeo.rotateX(Math.PI / 2);
   for (const bx of [-0.055, 0.055]) {
-    for (const by of [-0.095, 0.095]) {
+    for (const bz of [-0.095, 0.095]) {
       const bolt = new THREE.Mesh(boltGeo, mat.aluminum);
-      bolt.position.set(mountX + bx, boomY - 0.02 + by, wallInnerZ + 0.018);
-      wallGroup.add(bolt);
+      bolt.position.set(bx, -0.02, bz);
+      slopeAnchor.add(bolt);
     }
   }
 
-  // 2. Horizontal steel boom arm extending inward (+Z) from wall flange
+  // Perpendicular steel boom arm extending inward from the 45-degree flange
   const boomArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.036, 0.036, boomLen),
+    new THREE.BoxGeometry(0.036, armLen, 0.036),
     mat.darkMetal
   );
-  boomArm.position.set(mountX, boomY, wallInnerZ + boomLen / 2);
+  boomArm.position.set(0, -0.01 - armLen / 2, 0);
   boomArm.castShadow = true;
-  wallGroup.add(boomArm);
+  slopeAnchor.add(boomArm);
 
-  // Lower diagonal gusset brace connecting bottom of wall plate up to the boom arm
-  const braceP1 = new THREE.Vector3(mountX, boomY - 0.13, wallInnerZ + 0.012);
-  const braceP2 = new THREE.Vector3(mountX, boomY - 0.012, wallInnerZ + 0.32);
+  // Triangular gusset brace from upper flange to the boom arm
+  const braceP1 = new THREE.Vector3(0, -0.012, 0.095);
+  const braceP2 = new THREE.Vector3(0, -0.1, 0);
   const braceVec = new THREE.Vector3().subVectors(braceP2, braceP1);
   const brace = new THREE.Mesh(
-    new THREE.BoxGeometry(0.024, 0.024, braceVec.length()),
+    new THREE.BoxGeometry(0.024, braceVec.length(), 0.024),
     mat.darkMetal
   );
   brace.position.copy(braceP1).add(braceP2).multiplyScalar(0.5);
-  brace.rotation.x = -Math.atan2(braceVec.y, braceVec.z);
+  brace.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    braceVec.clone().normalize()
+  );
   brace.castShadow = true;
-  wallGroup.add(brace);
+  slopeAnchor.add(brace);
 
-  // Welded collar & downward 5/8" (16mm) steel Baby Pin spigot at boom tip
-  const tipBoss = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.044, 0.046), mat.darkMetal);
-  tipBoss.position.set(mountX, boomY, boomTipZ - 0.01);
+  // 2. Vertical 5/8" (16mm) steel Baby Pin dropping straight down from the boom arm tip in world space
+  const tipY = mountY + nY * armLen;
+  const tipZ = mountZ + nZ * armLen;
+
+  const tipBoss = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.044, 0.044), mat.darkMetal);
+  tipBoss.position.set(mountX, tipY, tipZ);
   wallGroup.add(tipBoss);
 
-  const babyPinLen = 0.1;
-  const pinTopY = boomY - 0.022;
+  const babyPinLen = 0.065;
+  const pinTopY = tipY - 0.022;
   const pinTipY = pinTopY - babyPinLen;
   const babyPin = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0095, 0.0095, babyPinLen, 12),
     mat.aluminum
   );
-  babyPin.position.set(mountX, pinTopY - babyPinLen / 2, boomTipZ - 0.01);
+  babyPin.position.set(mountX, pinTopY - babyPinLen / 2, tipZ);
   babyPin.castShadow = true;
   wallGroup.add(babyPin);
 
@@ -1301,14 +1323,14 @@ function buildWallMountedSquareSoftbox(root, mat, softboxParts) {
     new THREE.CylinderGeometry(0.013, 0.013, 0.012, 12),
     mat.darkMetal
   );
-  pinCollar.position.set(mountX, pinTopY - 0.016, boomTipZ - 0.01);
+  pinCollar.position.set(mountX, pinTopY - 0.016, tipZ);
   wallGroup.add(pinCollar);
 
   // 3. Swivel receiver, U-yoke & Bowens LED monolight (same design as truss fixtures)
-  const pivotZ = boomTipZ - 0.01;
-  const pivotWorldY = pinTopY - babyPinLen - 0.14; // ~1.718m (well above pews 0.90m & well below bevel 2.69m)
+  const pivotZ = tipZ;
+  const pivotWorldY = pinTipY - 0.14;
   const pivotWorldPos = new THREE.Vector3(mountX, pivotWorldY, pivotZ);
-  const frontZoneAim = new THREE.Vector3(-1.05, 1.15, 0.15);
+  const frontZoneAim = new THREE.Vector3(-1.05, 1.1, 0.15);
   const toTarget = new THREE.Vector3().subVectors(frontZoneAim, pivotWorldPos);
   const horizDist = Math.hypot(toTarget.x, toTarget.z);
   const yawAngle = Math.atan2(toTarget.x, toTarget.z);

@@ -158,7 +158,7 @@ function init() {
 
   // State
   let currentMood = 'studio';
-  let ceilingEnabled = true;
+  let ceilingEnabled = false;
   let softboxesEnabled = true;
   let crossGlowEnabled = true;
   let anim = null;
