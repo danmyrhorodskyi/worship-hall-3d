@@ -37,6 +37,12 @@ const CAMERA_PRESETS = {
     target: new THREE.Vector3(-0.3, 0.5, 0.0),
     fov: 33,
   },
+  // Clean longitudinal architectural side cutaway of the entire hall from the open +Z side
+  side_cutaway: {
+    pos: new THREE.Vector3(0.0, 1.82, 18.0),
+    target: new THREE.Vector3(0.0, 1.66, 0.0),
+    fov: 28,
+  },
 };
 
 const LIGHTING_MOODS = {
