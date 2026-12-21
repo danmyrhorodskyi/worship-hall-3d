@@ -125,25 +125,26 @@ export function buildWorshipHallScene(scene) {
       metalness: 0.78,
     }),
     speakerBox: new THREE.MeshStandardMaterial({
-      color: 0x17191a,
+      color: 0x151718,
       roughness: 0.72,
       metalness: 0.14,
     }),
     speakerGrille: new THREE.MeshStandardMaterial({
       map: grilleTex,
-      color: 0x2a2d30,
-      roughness: 0.55,
-      metalness: 0.55,
+      color: 0x1f2224,
+      roughness: 0.58,
+      metalness: 0.52,
     }),
     paCabinet: new THREE.MeshStandardMaterial({
-      color: 0x2a1f1c,
-      roughness: 0.52,
-      metalness: 0.28,
+      color: 0x131516,
+      roughness: 0.68,
+      metalness: 0.16,
     }),
-    paCone: new THREE.MeshStandardMaterial({
-      color: 0x6b473d,
-      roughness: 0.42,
-      metalness: 0.25,
+    paGrille: new THREE.MeshStandardMaterial({
+      map: grilleTex,
+      color: 0x1b1e20,
+      roughness: 0.54,
+      metalness: 0.55,
     }),
     softboxHood: new THREE.MeshStandardMaterial({
       map: softboxHoodTex,
@@ -595,28 +596,13 @@ function createWedgeMonitor(mat) {
 function buildStageMonitors(root, mat) {
   const stageY = 0.412;
 
-  // Left floor wedge monitor (closer to +Z cutaway edge)
+  // Left floor wedge monitor (clean stage surface, no cable)
   const leftMon = createWedgeMonitor(mat);
   leftMon.position.set(-3.12, stageY, 2.02);
   leftMon.rotation.y = Math.PI + 0.32;
   root.add(leftMon);
 
-  // Trailing black XLR cable from left monitor toward back-left curtain (just like the photo!)
-  const cableCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-3.32, stageY + 0.02, 2.25),
-    new THREE.Vector3(-3.65, stageY + 0.012, 2.55),
-    new THREE.Vector3(-4.25, stageY + 0.012, 2.75),
-    new THREE.Vector3(-4.95, stageY + 0.012, 2.6),
-    new THREE.Vector3(-5.32, stageY + 0.012, 2.2),
-  ]);
-  const cable = new THREE.Mesh(
-    new THREE.TubeGeometry(cableCurve, 28, 0.011, 6, false),
-    mat.pewMetal
-  );
-  cable.castShadow = true;
-  root.add(cable);
-
-  // Right floor wedge monitor (toward -Z side)
+  // Right floor wedge monitor
   const rightMon = createWedgeMonitor(mat);
   rightMon.position.set(-3.08, stageY, -1.68);
   rightMon.rotation.y = Math.PI - 0.36;
@@ -625,66 +611,94 @@ function buildStageMonitors(root, mat) {
 
 function buildStageBackFeatures(root, mat) {
   const backX = -HALL.length / 2;
+  const halfW = HALL.width / 2;
   const stageY = 0.41;
 
-  // 1. Pleated matte black velvet stage curtains along left & right flanks of the stage back wall
+  // 1. Full-width pleated matte-black fabric drapery covering the ENTIRE stage back wall
+  // Conforms cleanly to both the flat ceiling and the 45-degree sloped roof bevel on the -Z side
   const curtainGroup = new THREE.Group();
   curtainGroup.name = 'StageCurtains';
 
-  function addCurtainSection(zStart, zEnd, topY) {
-    const width = Math.abs(zEnd - zStart);
-    const folds = Math.max(8, Math.floor(width / 0.11));
-    const h = topY - stageY;
-    const geo = new THREE.PlaneGeometry(width, h, folds * 4, 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i);
-      const wave = Math.sin((px / width) * folds * Math.PI * 2) * 0.055;
-      pos.setZ(i, wave);
-    }
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, mat.curtain);
-    mesh.rotation.y = Math.PI / 2;
-    mesh.position.set(backX + 0.11, stageY + h / 2, (zStart + zEnd) / 2);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    curtainGroup.add(mesh);
-  }
+  const zStart = -halfW + 0.03;
+  const zEnd = halfW - 0.03;
+  const totalWidth = zEnd - zStart;
+  const folds = 44;
+  const segsZ = folds * 4;
+  const segsY = 6;
 
-  // Left heavy drapery behind stage (ends cleanly clear of the cross)
-  addCurtainSection(2.12, 3.22, HALL.height - 0.04);
-  // Right flank curtain behind stage
-  addCurtainSection(-3.2, -1.78, HALL.eaveHeight + 0.55);
+  // PlaneGeometry in XY mapped via rotation.y = +PI/2 so local +X -> world -Z, local +Z -> world +X
+  const curtainGeo = new THREE.PlaneGeometry(totalWidth, 1, segsZ, segsY);
+  const cPos = curtainGeo.attributes.position;
+
+  for (let i = 0; i < cPos.count; i++) {
+    const lx = cPos.getX(i); // [-totalWidth/2, +totalWidth/2]
+    const lyNorm = cPos.getY(i) + 0.5; // [0 (bottom) .. 1 (top)]
+    const worldZ = -lx; // after rotateY(+PI/2)
+
+    // Exact roof ceiling height at this worldZ (flat above bevelStartZ, sloped below)
+    let topY = HALL.height - 0.025;
+    if (worldZ < HALL.bevelStartZ) {
+      const t = (HALL.bevelStartZ - worldZ) / (HALL.bevelStartZ - -halfW);
+      topY = HALL.height - 0.025 - t * (HALL.height - HALL.eaveHeight);
+    }
+
+    const y = stageY + lyNorm * (topY - stageY);
+    // Natural organic vertical fabric pleats (slightly softer near top hem)
+    const pleatDepth = 0.048 * (0.72 + 0.28 * (1 - lyNorm));
+    const wave =
+      Math.sin((lx / totalWidth) * folds * Math.PI * 2) * pleatDepth +
+      Math.sin((lx / totalWidth) * (folds * 0.37) * Math.PI * 2) * 0.012;
+
+    cPos.setY(i, y);
+    cPos.setZ(i, wave);
+  }
+  curtainGeo.computeVertexNormals();
+
+  const fullCurtain = new THREE.Mesh(curtainGeo, mat.curtain);
+  fullCurtain.rotation.y = Math.PI / 2;
+  fullCurtain.position.set(backX + 0.09, 0, 0);
+  fullCurtain.castShadow = true;
+  fullCurtain.receiveShadow = true;
+  curtainGroup.add(fullCurtain);
+
   root.add(curtainGroup);
 
-  // 2. Architectural Wall-Mounted Cross (on back stage wall, cleanly below left PA speaker and left of ceiling TV)
+  // 2. Architectural Cross centered horizontally on the stage back wall (z = 0.0), mounted cleanly in front of the fabric
   const crossGroup = new THREE.Group();
-  crossGroup.position.set(backX + 0.095, 1.98, 1.52);
+  crossGroup.position.set(backX + 0.21, 2.02, 0.0);
 
-  const vertBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.26, 0.064), mat.crossMetal);
+  const vertBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.32, 0.068), mat.crossMetal);
   vertBar.castShadow = true;
   crossGroup.add(vertBar);
 
-  const horizBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.064, 0.74), mat.crossMetal);
-  horizBar.position.set(0, 0.23, 0);
+  const horizBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.068, 0.78), mat.crossMetal);
+  horizBar.position.set(0, 0.24, 0);
   horizBar.castShadow = true;
   crossGroup.add(horizBar);
 
-  // Subtle recessed halo backing behind the cross so its edges rim-light cleanly
-  const glowVert = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.28, 0.084), mat.crossGlow);
+  // Subtle recessed halo backing behind the cross so its edges rim-light cleanly against the dark curtain
+  const glowVert = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.34, 0.088), mat.crossGlow);
   glowVert.position.set(-0.032, 0, 0);
   crossGroup.add(glowVert);
 
-  const glowHoriz = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.084, 0.76), mat.crossGlow);
-  glowHoriz.position.set(-0.032, 0.23, 0);
+  const glowHoriz = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.088, 0.8), mat.crossGlow);
+  glowHoriz.position.set(-0.032, 0.24, 0);
   crossGroup.add(glowHoriz);
+
+  // Discreet dark mounting standoffs anchoring cross behind curtain folds
+  for (const sy of [-0.42, 0.24]) {
+    const standoff = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), mat.darkMetal);
+    standoff.rotation.z = Math.PI / 2;
+    standoff.position.set(-0.1, sy, 0);
+    crossGroup.add(standoff);
+  }
 
   root.add(crossGroup);
 
-  // 3. Ceiling-Suspended Flat-Screen TV on a vertical steel drop pole between the two ceiling PA speakers
-  const tvX = -4.25;
-  const tvZ = 0.32;
-  const tvY = 2.42;
+  // 3. Ceiling-Suspended Flat-Screen TV on a vertical steel drop pole right over the front edge of the stage (x = -2.55)
+  const tvX = -2.55;
+  const tvZ = 0.0;
+  const tvY = 2.46;
   const tvGroup = new THREE.Group();
   tvGroup.name = 'CeilingSuspendedTV';
   tvGroup.position.set(tvX, tvY, tvZ);
@@ -737,7 +751,6 @@ function buildStageBackFeatures(root, mat) {
   tvTiltGroup.rotation.z = -0.09;
   tvGroup.add(tvTiltGroup);
 
-  // VESA rear mount hub & horizontal/vertical mounting rails
   const vesaHub = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.14), mat.darkMetal);
   vesaHub.position.set(-0.055, 0, 0);
   tvTiltGroup.add(vesaHub);
@@ -865,9 +878,11 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   trussGroup.name = 'LightingTruss';
   root.add(trussGroup);
 
-  const trussX = -2.18;
+  // Positioned slightly further into the hall than the stage-edge TV & PA speakers (x = -2.55)
+  // leaving a clean ~1.0m rigging separation between the speakers/TV line and the lighting truss
+  const trussX = -1.55;
   const trussY = 2.94;
-  const trussZStart = -1.92;
+  const trussZStart = -1.82;
   const trussZEnd = 2.18;
   const trussLen = trussZEnd - trussZStart;
   const trussMidZ = (trussZStart + trussZEnd) / 2;
@@ -942,7 +957,8 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   }
 
   // Ceiling suspension hangers & steel clamps holding the truss to the roof
-  const hangerZs = [-1.58, 0.15, 1.88];
+  // Keep right hanger at z = -1.55 (inside flat ceiling bevelStartZ = -1.72)
+  const hangerZs = [-1.52, 0.18, 1.88];
   for (const hz of hangerZs) {
     const rodLen = HALL.height - (trussY + halfBox);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, rodLen, 8), mat.darkMetal);
@@ -1029,20 +1045,18 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     trussGroup.add(mountAnchor);
 
     const { group: clampGroup, pinTipY } = createTrussHalfCouplerClamp(mat, chordRadius);
-    // Orient wing-nut outward so it is clearly visible and unobstructed
     if (chordSideX < 0) {
       clampGroup.rotation.y = Math.PI;
     }
     mountAnchor.add(clampGroup);
 
     // 2. Swivel receiver & U-yoke assembly sliding onto the vertical 5/8" baby pin
-    // Compute exact horizontal yaw toward stageAimCenter
     const pivotWorldY = chordWorldY + pinTipY - 0.16;
     const pivotWorldPos = new THREE.Vector3(chordWorldX, pivotWorldY, zPos);
     const toTarget = new THREE.Vector3().subVectors(stageAimCenter, pivotWorldPos);
     const horizDist = Math.hypot(toTarget.x, toTarget.z);
-    const yawAngle = Math.atan2(toTarget.x, toTarget.z); // local +Z points along (sin(yaw), 0, cos(yaw))
-    const pitchAngle = Math.atan2(-toTarget.y, horizDist); // positive rotates +Z downward toward stage
+    const yawAngle = Math.atan2(toTarget.x, toTarget.z);
+    const pitchAngle = Math.atan2(-toTarget.y, horizDist);
 
     const swivelGroup = new THREE.Group();
     swivelGroup.position.set(0, pinTipY, 0);
@@ -1084,7 +1098,6 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
       yokeArm.castShadow = true;
       swivelGroup.add(yokeArm);
 
-      // Side ratchet tilt-lock knob on the yoke arm
       const tiltDisc = new THREE.Mesh(
         new THREE.CylinderGeometry(0.024, 0.024, 0.02, 14),
         mat.aluminum
@@ -1101,13 +1114,12 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
       }
     }
 
-    // 3. Tilted Monolight Body + Bowens Speedring + Rectangular Softbox Hood (local +Z aims at stage center!)
+    // 3. Tilted Monolight Body + Bowens Speedring + Rectangular Softbox Hood
     const headPivot = new THREE.Group();
     headPivot.position.set(0, -0.16, 0);
     headPivot.rotation.x = pitchAngle;
     swivelGroup.add(headPivot);
 
-    // Cylindrical studio LED monolight housing (centered at yoke pivot)
     const lampBody = new THREE.Mesh(
       new THREE.CylinderGeometry(0.11, 0.118, 0.28, 18),
       mat.darkMetal
@@ -1117,7 +1129,6 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     lampBody.castShadow = true;
     headPivot.add(lampBody);
 
-    // Brushed aluminum Bowens mount speedring collar (front of monolight)
     const speedRing = new THREE.Mesh(
       new THREE.CylinderGeometry(0.125, 0.125, 0.04, 18),
       mat.aluminum
@@ -1126,7 +1137,6 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     speedRing.position.set(0, 0, 0.11);
     headPivot.add(speedRing);
 
-    // Rear heatsink cap & U-shaped carry handle on back of monolight
     const backCap = new THREE.Mesh(
       new THREE.CylinderGeometry(0.082, 0.102, 0.055, 16),
       mat.aluminum
@@ -1143,13 +1153,11 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     rearHandle.rotation.y = Math.PI / 2;
     headPivot.add(rearHandle);
 
-    // Tapered rectangular fabric softbox hood extending forward along +Z toward stage center
     const hood = new THREE.Mesh(sharedHoodGeo, sharedHoodMaterials);
     hood.position.set(0, 0, 0.34);
     hood.castShadow = true;
     headPivot.add(hood);
 
-    // Glowing white diffuser neatly recessed inside the front mouth (+Z)
     const diffuser = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.43), mat.softboxDiffuser);
     diffuser.position.set(0, 0, 0.545);
     headPivot.add(diffuser);
@@ -1168,15 +1176,13 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     );
     mountAnchor.add(safetyCable);
 
-    // Record world emitter position slightly in front of the softbox mouth for the real SpotLight
     const forwardDir = toTarget.clone().normalize();
     lampPositions.push(pivotWorldPos.clone().addScaledVector(forwardDir, 0.56));
   }
 
   // Place the two clamped monolights symmetrically on opposite ends & sides of the truss
-  // so both converge horizontally & vertically onto the exact center of the stage
   createClampedSoftbox(1.58, 1); // Left side of truss, front-lower chord
-  createClampedSoftbox(-1.42, -1); // Right side of truss, rear-lower chord (opposite side of truss)
+  createClampedSoftbox(-1.38, -1); // Right side of truss, rear-lower chord
 
   return {
     diffuserMeshes,
@@ -1185,71 +1191,89 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   };
 }
 
+/**
+ * Minimalist modern matte-black suspended PA speakers with opaque full-face perforated steel mesh grille
+ * (no visible internal cones/horns), mounted symmetrically over the front edge of the stage flanking the ceiling TV.
+ */
 function buildSuspendedPASpeakers(root, mat) {
   const paGroup = new THREE.Group();
   paGroup.name = 'SuspendedPASpeakers';
   root.add(paGroup);
 
-  function createPASpeaker() {
+  // Tapered trapezoidal cabinet silhouette in XZ plane (narrower rear, wider front face)
+  const cabShape = new THREE.Shape();
+  cabShape.moveTo(-0.18, -0.145);
+  cabShape.lineTo(0.18, -0.195);
+  cabShape.lineTo(0.18, 0.195);
+  cabShape.lineTo(-0.18, 0.145);
+  cabShape.closePath();
+
+  const cabGeo = new THREE.ExtrudeGeometry(cabShape, {
+    depth: 0.56,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+  });
+  // Extrude is along +Z -> rotateX(-PI/2) puts height along +Y, X remains depth (+X = front face), Z remains width
+  cabGeo.rotateX(-Math.PI / 2);
+  cabGeo.translate(0, -0.28, 0);
+
+  function createMinimalBlackPA() {
     const sp = new THREE.Group();
 
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.6), mat.paCabinet);
-    cab.castShadow = true;
-    cab.receiveShadow = true;
-    sp.add(cab);
-
-    const baffle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.38, 0.54), mat.darkMetal);
-    baffle.position.set(0.27, 0, 0);
-    sp.add(baffle);
-
-    const wooferRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.018, 12, 24),
-      mat.paCone
+    // Vertical black steel ceiling mount pole & flange plate (stays upright while cabinet tilts)
+    const ceilingOffsetY = HALL.height - 2.94;
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.017, 0.017, ceilingOffsetY - 0.18, 10),
+      mat.darkMetal
     );
-    wooferRing.rotation.y = Math.PI / 2;
-    wooferRing.position.set(0.295, -0.01, -0.09);
-    sp.add(wooferRing);
+    pole.position.set(0, 0.36 + (ceilingOffsetY - 0.18) / 2 - 0.18, 0);
+    sp.add(pole);
 
-    const wooferCone = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.135, 0.042, 0.055, 20),
-      mat.paCone
-    );
-    wooferCone.rotation.z = -Math.PI / 2;
-    wooferCone.position.set(0.27, -0.01, -0.09);
-    sp.add(wooferCone);
+    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.022, 0.16), mat.darkMetal);
+    flange.position.set(0, ceilingOffsetY - 0.014, 0);
+    sp.add(flange);
 
-    const dustCap = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), mat.darkMetal);
-    dustCap.scale.set(0.5, 1, 1);
-    dustCap.position.set(0.26, -0.01, -0.09);
-    sp.add(dustCap);
+    // Minimalist U-yoke embracing the top of the speaker
+    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, 0.44), mat.darkMetal);
+    yokeBar.position.set(0, 0.32, 0);
+    sp.add(yokeBar);
 
-    const horn = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.15, 0.15), mat.paCone);
-    horn.position.set(0.285, 0.04, 0.15);
-    sp.add(horn);
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.14, 0.02), mat.darkMetal);
+      arm.position.set(0, 0.255, s * 0.215);
+      sp.add(arm);
+    }
 
-    // Ceiling suspension pipe & top flange bracket
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 10), mat.darkMetal);
-    rod.position.set(0, 0.38, 0);
-    sp.add(rod);
+    // Tilted matte-black cabinet + full-face opaque perforated steel mesh grille
+    const cabPivot = new THREE.Group();
+    cabPivot.rotation.z = -0.22; // angled subtly downward toward audience pews
+    sp.add(cabPivot);
 
-    const mountPlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.18), mat.darkMetal);
-    mountPlate.position.set(0, 0.56, 0);
-    sp.add(mountPlate);
+    const cabinet = new THREE.Mesh(cabGeo, mat.paCabinet);
+    cabinet.castShadow = true;
+    cabinet.receiveShadow = true;
+    cabPivot.add(cabinet);
+
+    // Full-face recessed matte-black perforated acoustic mesh grille (completely hides interior drivers)
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.535, 0.365), mat.paGrille);
+    grille.position.set(0.19, 0, 0);
+    cabPivot.add(grille);
 
     return sp;
   }
 
-  // Left & Right ceiling-mounted PA speakers flanking the ceiling-suspended TV (at x = -4.25)
-  const leftPA = createPASpeaker();
-  leftPA.position.set(-4.25, 2.98, 1.84);
-  leftPA.rotation.z = -0.2;
-  leftPA.rotation.y = -0.22;
+  // Symmetrical pair of minimalist black PA speakers right over the front edge of the stage (x = -2.55),
+  // flanking the centered ceiling-hung TV (z = 0.0) cleanly under the flat ceiling
+  const leftPA = createMinimalBlackPA();
+  leftPA.position.set(-2.55, 2.94, 1.42);
+  leftPA.rotation.y = -0.18;
   paGroup.add(leftPA);
 
-  const rightPA = createPASpeaker();
-  rightPA.position.set(-4.25, 2.98, -1.18);
-  rightPA.rotation.z = -0.2;
-  rightPA.rotation.y = 0.22;
+  const rightPA = createMinimalBlackPA();
+  rightPA.position.set(-2.55, 2.94, -1.42);
+  rightPA.rotation.y = 0.18;
   paGroup.add(rightPA);
 }
 
@@ -1260,11 +1284,11 @@ function buildCeilingLEDs(root, mat) {
 
   const tubeMeshes = [];
   const fixturePositions = [
-    // Crisp glowing white linear LED ceiling fixtures matching the reference photo
-    { x: -2.4, z: 0.72, len: 1.15 },
-    { x: -0.2, z: 0.22, len: 1.18 },
-    { x: 2.35, z: -0.22, len: 1.25 },
-    { x: -3.2, z: 2.05, len: 0.95 },
+    // Spaced cleanly clear of the stage-edge TV/speakers (x=-2.55) and lighting truss (x=-1.55)
+    { x: -3.65, z: 0.42, len: 1.1 },
+    { x: -0.25, z: 0.18, len: 1.18 },
+    { x: 2.35, z: -0.2, len: 1.25 },
+    { x: -3.75, z: 2.02, len: 0.92 },
   ];
 
   for (const fx of fixturePositions) {

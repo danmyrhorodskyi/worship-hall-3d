@@ -11,16 +11,16 @@ const CAMERA_PRESETS = {
     target: new THREE.Vector3(-0.2, 1.38, -0.25),
   },
   stage: {
-    pos: new THREE.Vector3(2.35, 1.92, 2.75),
-    target: new THREE.Vector3(-4.15, 1.55, 0.3),
+    pos: new THREE.Vector3(2.8, 1.88, 2.55),
+    target: new THREE.Vector3(-4.1, 1.65, 0.0),
   },
   audience: {
-    pos: new THREE.Vector3(4.4, 1.52, 0.35),
-    target: new THREE.Vector3(-4.2, 1.55, 0.2),
+    pos: new THREE.Vector3(4.5, 1.52, 0.25),
+    target: new THREE.Vector3(-4.2, 1.62, 0.0),
   },
   truss: {
-    pos: new THREE.Vector3(1.15, 2.75, 2.85),
-    target: new THREE.Vector3(-2.65, 2.68, 0.15),
+    pos: new THREE.Vector3(1.85, 2.7, 2.85),
+    target: new THREE.Vector3(-2.1, 2.65, 0.0),
   },
   top: {
     pos: new THREE.Vector3(1.5, 13.0, 5.4),
