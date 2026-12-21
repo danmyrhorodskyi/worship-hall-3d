@@ -165,6 +165,17 @@ function init() {
   let rafId = null;
   let isPointerInteracting = false;
   let pendingRenderFrames = 0;
+  let lastRenderTime = 0;
+  const MIN_FRAME_MS = 14;
+
+  window.__HALL_STATS__ = () => ({
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    geometries: renderer.info.memory.geometries,
+    textures: renderer.info.memory.textures,
+    programs: renderer.info.programs ? renderer.info.programs.length : 0,
+    pixelRatio: renderer.getPixelRatio(),
+  });
 
   const prevCamPos = new THREE.Vector3();
   const prevTarget = new THREE.Vector3();
@@ -204,6 +215,7 @@ function init() {
     // Softboxes
     hall.lights.softboxLights.forEach((spot) => {
       const base = spot.userData.baseIntensity || 44;
+      spot.visible = softboxesEnabled;
       spot.intensity = softboxesEnabled ? base * cfg.softboxMult : 0;
     });
     hall.materials.softboxDiffuser.emissiveIntensity = softboxesEnabled
@@ -212,6 +224,7 @@ function init() {
 
     // Ceiling LEDs
     hall.lights.ceilingLights.forEach((pt) => {
+      pt.visible = ceilingEnabled;
       pt.intensity = ceilingEnabled ? pt.userData.baseIntensity * cfg.ceilingMult : 0;
     });
     hall.materials.ledTube.emissiveIntensity = ceilingEnabled
@@ -219,6 +232,7 @@ function init() {
       : 0.06;
 
     // Cross accent glow
+    hall.lights.crossLight.visible = crossGlowEnabled;
     hall.lights.crossLight.intensity = crossGlowEnabled ? 2.8 * cfg.crossMult : 0;
     hall.materials.crossGlow.emissiveIntensity = crossGlowEnabled ? 0.9 * cfg.crossMult : 0.0;
 
@@ -226,15 +240,15 @@ function init() {
     requestRender(2);
   }
 
-  applyLighting();
-
   // Optional URL params for clean frameless cinematic renders (?cam=wide_rear&mood=worship&clean=1)
   const params = new URLSearchParams(window.location.search);
   const initialMood = params.get('mood');
   if (initialMood && LIGHTING_MOODS[initialMood]) {
     currentMood = initialMood;
-    applyLighting();
   }
+
+  applyLighting();
+
   const initialCam = params.get('cam');
   if (initialCam && CAMERA_PRESETS[initialCam]) {
     const p = CAMERA_PRESETS[initialCam];
@@ -255,17 +269,27 @@ function init() {
   controls.addEventListener('start', () => {
     anim = null;
     isPointerInteracting = true;
-    requestRender(4);
+    requestRender(1);
   });
 
   controls.addEventListener('end', () => {
     isPointerInteracting = false;
-    requestRender(10);
+    requestRender(1);
   });
 
   controls.addEventListener('change', () => {
     requestRender(2);
   });
+
+  canvas.addEventListener(
+    'pointermove',
+    () => {
+      if (isPointerInteracting) requestRender(1);
+    },
+    { passive: true }
+  );
+
+  canvas.addEventListener('wheel', () => requestRender(1), { passive: true });
 
   // UI Bindings
   const presetBtns = document.querySelectorAll('[data-camera]');
@@ -367,6 +391,12 @@ function init() {
   function tick(now) {
     rafId = null;
 
+    if (firstFrameRendered && now - lastRenderTime < MIN_FRAME_MS) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    lastRenderTime = now;
+
     if (anim) {
       const progress = Math.min(1, (now - anim.startTime) / anim.duration);
       const k = easeOutCubic(progress);
@@ -413,7 +443,7 @@ function init() {
       pendingRenderFrames -= 1;
     }
 
-    if (anim || controls.autoRotate || isPointerInteracting || moved || pendingRenderFrames > 0) {
+    if (anim || controls.autoRotate || moved || pendingRenderFrames > 0) {
       rafId = requestAnimationFrame(tick);
     }
   }

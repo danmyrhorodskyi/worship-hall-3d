@@ -150,13 +150,28 @@ export function createBirchPlywoodTextures() {
     ctx.stroke();
   }
 
-  // Subtle paper/wood micro-speckle
+  // Subtle paper/wood micro-speckle (direct ImageData blending)
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const data = imgData.data;
   for (let i = 0; i < 2800; i++) {
-    const x = rand() * w;
-    const y = rand() * h;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(95,78,62,0.06)' : 'rgba(255,248,238,0.05)';
-    ctx.fillRect(x, y, 2, 1.5);
+    const x = Math.floor(rand() * (w - 1));
+    const y = Math.floor(rand() * (h - 1));
+    const bright = rand() > 0.5;
+    const sr = bright ? 255 : 95;
+    const sg = bright ? 248 : 78;
+    const sb = bright ? 238 : 62;
+    const a = bright ? 0.05 : 0.06;
+    const invA = 1 - a;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * w + (x + dx)) * 4;
+        data[idx] = data[idx] * invA + sr * a;
+        data[idx + 1] = data[idx + 1] * invA + sg * a;
+        data[idx + 2] = data[idx + 2] * invA + sb * a;
+      }
+    }
   }
+  ctx.putImageData(imgData, 0, 0);
 
   return {
     map: configureTexture(canvas, 2, 2, true),
@@ -201,18 +216,36 @@ export function createCarpetTextures() {
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, size, size);
 
-  // Fine woven carpet pile dots
+  // Fine woven carpet pile dots (direct ImageData blending)
+  const colorData = ctx.getImageData(0, 0, size, size);
+  const bumpData = bctx.getImageData(0, 0, size, size);
+  const cArr = colorData.data;
+  const bArr = bumpData.data;
   for (let i = 0; i < 24000; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
     const v = rand();
-    ctx.fillStyle = v > 0.52 ? 'rgba(116, 148, 126, 0.12)' : 'rgba(16, 28, 20, 0.16)';
-    ctx.fillRect(x, y, 1.8, 1.8);
-
+    const lighter = v > 0.52;
+    const sr = lighter ? 116 : 16;
+    const sg = lighter ? 148 : 28;
+    const sb = lighter ? 126 : 20;
+    const a = lighter ? 0.12 : 0.16;
+    const invA = 1 - a;
     const bv = Math.floor(95 + v * 75);
-    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
-    bctx.fillRect(x, y, 2, 2);
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * size + (x + dx)) * 4;
+        cArr[idx] = cArr[idx] * invA + sr * a;
+        cArr[idx + 1] = cArr[idx + 1] * invA + sg * a;
+        cArr[idx + 2] = cArr[idx + 2] * invA + sb * a;
+        bArr[idx] = bv;
+        bArr[idx + 1] = bv;
+        bArr[idx + 2] = bv;
+      }
+    }
   }
+  ctx.putImageData(colorData, 0, 0);
+  bctx.putImageData(bumpData, 0, 0);
 
   return {
     map: configureTexture(colorCanvas, 4, 3, true),
@@ -263,13 +296,28 @@ export function createDarkWallTexture() {
     }
   }
 
-  // Fine matte plaster grain
+  // Fine matte plaster grain (direct ImageData blending)
+  const wallImg = ctx.getImageData(0, 0, size, size);
+  const wArr = wallImg.data;
   for (let i = 0; i < 14000; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,245,0.022)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect(x, y, 1.5, 1.5);
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.5;
+    const sr = bright ? 255 : 0;
+    const sg = bright ? 255 : 0;
+    const sb = bright ? 245 : 0;
+    const a = bright ? 0.022 : 0.05;
+    const invA = 1 - a;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * size + (x + dx)) * 4;
+        wArr[idx] = wArr[idx] * invA + sr * a;
+        wArr[idx + 1] = wArr[idx + 1] * invA + sg * a;
+        wArr[idx + 2] = wArr[idx + 2] * invA + sb * a;
+      }
+    }
   }
+  ctx.putImageData(wallImg, 0, 0);
 
   return configureTexture(canvas, 1, 1, true);
 }
