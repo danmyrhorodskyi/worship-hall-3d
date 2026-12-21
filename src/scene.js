@@ -209,7 +209,7 @@ export function buildWorshipHallScene(scene) {
   root.add(studioFloor);
 
   // 2. Architectural Cutaway Shell & Stepped Birch Plinth
-  buildDioramaShell(root, materials);
+  const leftWallGroup = buildDioramaShell(root, materials);
 
   // 3. Curved Two-Step Stage & Floor Monitors
   buildCurvedStage(root, materials);
@@ -238,6 +238,7 @@ export function buildWorshipHallScene(scene) {
     softboxParts,
     ceilingParts,
     crossGlowParts,
+    leftWallGroup,
   };
 }
 
@@ -463,6 +464,40 @@ function buildDioramaShell(root, mat) {
   );
   topUnderLip.position.set(-T / 2, H + 0.004, halfW + T / 2);
   shellGroup.add(topUnderLip);
+
+  // F. 1:1 Mirrored Left Interior Wall & 45-deg Sloped Ceiling (for symmetric interior renders)
+  // Automatically shown when camera is inside the hall, hidden on exterior cutaway views.
+  const leftWallGroup = new THREE.Group();
+  leftWallGroup.name = 'SymmetricLeftWall';
+  leftWallGroup.visible = false;
+  shellGroup.add(leftWallGroup);
+
+  const leftWallInner = new THREE.Mesh(
+    new THREE.PlaneGeometry(L + 0.04, EH),
+    mat.interiorWall
+  );
+  leftWallInner.rotation.y = Math.PI;
+  leftWallInner.position.set(0, EH / 2, halfW - 0.008);
+  leftWallInner.castShadow = false;
+  leftWallInner.receiveShadow = true;
+  leftWallGroup.add(leftWallInner);
+
+  const leftSlopeGroup = new THREE.Group();
+  leftSlopeGroup.position.set(0, slopeMidY, -slopeMidZ);
+  leftSlopeGroup.rotation.x = slopeAngle;
+
+  const leftSlopeInner = new THREE.Mesh(
+    new THREE.PlaneGeometry(L + 0.04, slopeLen + 0.04),
+    mat.ceilingDark
+  );
+  leftSlopeInner.rotation.x = Math.PI / 2;
+  leftSlopeInner.position.set(0, -0.003, 0);
+  leftSlopeInner.castShadow = false;
+  leftSlopeInner.receiveShadow = true;
+  leftSlopeGroup.add(leftSlopeInner);
+  leftWallGroup.add(leftSlopeGroup);
+
+  return leftWallGroup;
 }
 
 function buildCurvedStage(root, mat) {
@@ -698,7 +733,7 @@ function buildStageBackFeatures(root, mat) {
   // 3. Ceiling-Suspended Flat-Screen TV on a vertical steel drop pole right over the front edge of the stage (x = -2.45)
   const tvX = -2.45;
   const tvZ = 0.0;
-  const tvY = 2.5;
+  const tvY = 3.08;
   const tvGroup = new THREE.Group();
   tvGroup.name = 'CeilingSuspendedTV';
   tvGroup.position.set(tvX, tvY, tvZ);
@@ -880,9 +915,9 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
 
   // Stage upper deck front edge at center is x = -2.42; truss is placed exactly 2.00m further into the hall (x = -0.42)
   const trussX = -0.42;
-  const trussY = 2.98;
-  const trussZStart = -1.82;
-  const trussZEnd = 2.18;
+  const trussY = 3.36;
+  const trussZStart = -1.68;
+  const trussZEnd = 1.68;
   const trussLen = trussZEnd - trussZStart;
   const trussMidZ = (trussZStart + trussZEnd) / 2;
   const halfBox = 0.125;
@@ -955,9 +990,8 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     }
   }
 
-  // Ceiling suspension hangers & steel clamps holding the truss to the roof
-  // Keep right hanger at z = -1.55 (inside flat ceiling bevelStartZ = -1.72)
-  const hangerZs = [-1.52, 0.18, 1.88];
+  // Ceiling suspension hangers & steel clamps holding the truss nearly flush to the flat roof
+  const hangerZs = [-1.46, 0.0, 1.46];
   for (const hz of hangerZs) {
     const rodLen = HALL.height - (trussY + halfBox);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, rodLen, 8), mat.darkMetal);
@@ -1180,8 +1214,8 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   }
 
   // Place the two clamped monolights symmetrically on opposite ends & sides of the truss
-  createClampedSoftbox(1.58, 1); // Left side of truss, front-lower chord
-  createClampedSoftbox(-1.38, -1); // Right side of truss, rear-lower chord
+  createClampedSoftbox(1.32, 1); // Left side of truss, front-lower chord
+  createClampedSoftbox(-1.32, -1); // Right side of truss, rear-lower chord
 
   return {
     diffuserMeshes,
@@ -1224,9 +1258,9 @@ function buildSuspendedPASpeakers(root, mat) {
     const sp = new THREE.Group();
 
     // Vertical black steel ceiling mount pole & flange plate (stays upright while cabinet tilts)
-    const ceilingOffsetY = HALL.height - 3.02;
+    const ceilingOffsetY = HALL.height - 3.28;
     const yokeTopY = 0.23;
-    const poleLen = Math.max(0.12, ceilingOffsetY - yokeTopY - 0.02);
+    const poleLen = Math.max(0.05, ceilingOffsetY - yokeTopY - 0.015);
     const pole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.017, 0.017, poleLen, 10),
       mat.darkMetal
@@ -1281,12 +1315,12 @@ function buildSuspendedPASpeakers(root, mat) {
   // Symmetrical pair of horizontal minimalist black PA speakers right over the front edge of the stage (x = -2.45),
   // flanking the centered ceiling-hung TV (z = 0.0) cleanly under the flat ceiling (bevelStartZ = -1.72)
   const leftPA = createHorizontalBlackPA();
-  leftPA.position.set(-2.45, 3.02, 1.38);
+  leftPA.position.set(-2.45, 3.28, 1.38);
   leftPA.rotation.y = -0.16;
   paGroup.add(leftPA);
 
   const rightPA = createHorizontalBlackPA();
-  rightPA.position.set(-2.45, 3.02, -1.38);
+  rightPA.position.set(-2.45, 3.28, -1.38);
   rightPA.rotation.y = 0.16;
   paGroup.add(rightPA);
 }

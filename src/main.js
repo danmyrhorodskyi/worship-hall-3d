@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildWorshipHallScene } from './scene.js';
+import { buildWorshipHallScene, HALL } from './scene.js';
 
 const CAMERA_PRESETS = {
   // Matches the exact 3/4 architectural studio cutaway angle of the reference photo
@@ -10,16 +10,16 @@ const CAMERA_PRESETS = {
     target: new THREE.Vector3(-0.2, 1.38, -0.25),
     fov: 33,
   },
-  // Rear general broadcast camera capturing the full stage + overhead truss with margin
+  // Rear general broadcast camera capturing the full stage + overhead truss with minimal margin
   wide_rear: {
-    pos: new THREE.Vector3(5.25, 1.92, 0.0),
-    target: new THREE.Vector3(-3.4, 1.62, 0.0),
-    fov: 50,
+    pos: new THREE.Vector3(4.85, 1.86, 0.0),
+    target: new THREE.Vector3(-3.4, 1.82, 0.0),
+    fov: 38,
   },
   // Right-wall camera a few meters from the stage edge into the hall at stage performer eye level (~2.0m)
   right_wall: {
     pos: new THREE.Vector3(2.45, 1.98, -2.94),
-    target: new THREE.Vector3(-3.65, 1.62, 0.12),
+    target: new THREE.Vector3(-3.65, 1.78, 0.12),
     fov: 45,
   },
   stage: {
@@ -28,9 +28,9 @@ const CAMERA_PRESETS = {
     fov: 35,
   },
   truss: {
-    pos: new THREE.Vector3(2.95, 2.78, 2.9),
-    target: new THREE.Vector3(-1.15, 2.68, 0.0),
-    fov: 36,
+    pos: new THREE.Vector3(2.65, 2.88, 1.55),
+    target: new THREE.Vector3(-1.15, 3.08, 0.0),
+    fov: 38,
   },
   top: {
     pos: new THREE.Vector3(1.5, 13.0, 5.4),
@@ -379,6 +379,15 @@ function init() {
     prevTarget.copy(controls.target);
 
     controls.update();
+
+    if (hall.leftWallGroup) {
+      const p = camera.position;
+      hall.leftWallGroup.visible =
+        p.z < HALL.width / 2 - 0.02 &&
+        p.x < HALL.length / 2 + 0.15 &&
+        p.y < HALL.height + 0.1;
+    }
+
     renderer.render(scene, camera);
 
     if (!firstFrameRendered) {
