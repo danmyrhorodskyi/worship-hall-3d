@@ -203,7 +203,8 @@ function init() {
 
     // Softboxes
     hall.lights.softboxLights.forEach((spot) => {
-      spot.intensity = softboxesEnabled ? 44 * cfg.softboxMult : 0;
+      const base = spot.userData.baseIntensity || 44;
+      spot.intensity = softboxesEnabled ? base * cfg.softboxMult : 0;
     });
     hall.materials.softboxDiffuser.emissiveIntensity = softboxesEnabled
       ? 2.2 * cfg.softboxMult
