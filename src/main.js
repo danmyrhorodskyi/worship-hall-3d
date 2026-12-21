@@ -12,15 +12,15 @@ const CAMERA_PRESETS = {
   },
   // Rear general broadcast camera capturing the full stage + overhead truss with margin
   wide_rear: {
-    pos: new THREE.Vector3(5.2, 1.88, 0.0),
-    target: new THREE.Vector3(-3.6, 1.58, 0.0),
-    fov: 48,
+    pos: new THREE.Vector3(5.25, 1.92, 0.0),
+    target: new THREE.Vector3(-3.4, 1.62, 0.0),
+    fov: 50,
   },
   // Right-wall camera a few meters from the stage edge into the hall at stage performer eye level (~2.0m)
   right_wall: {
-    pos: new THREE.Vector3(1.55, 1.98, -2.94),
-    target: new THREE.Vector3(-4.0, 1.52, 0.25),
-    fov: 40,
+    pos: new THREE.Vector3(2.45, 1.98, -2.94),
+    target: new THREE.Vector3(-3.65, 1.62, 0.12),
+    fov: 45,
   },
   stage: {
     pos: new THREE.Vector3(2.8, 1.88, 2.55),
@@ -28,9 +28,9 @@ const CAMERA_PRESETS = {
     fov: 35,
   },
   truss: {
-    pos: new THREE.Vector3(1.85, 2.7, 2.85),
-    target: new THREE.Vector3(-2.1, 2.65, 0.0),
-    fov: 35,
+    pos: new THREE.Vector3(2.95, 2.78, 2.9),
+    target: new THREE.Vector3(-1.15, 2.68, 0.0),
+    fov: 36,
   },
   top: {
     pos: new THREE.Vector3(1.5, 13.0, 5.4),
@@ -197,7 +197,7 @@ function init() {
 
     // Softboxes
     hall.lights.softboxLights.forEach((spot) => {
-      spot.intensity = softboxesEnabled ? 26 * cfg.softboxMult : 0;
+      spot.intensity = softboxesEnabled ? 44 * cfg.softboxMult : 0;
     });
     hall.materials.softboxDiffuser.emissiveIntensity = softboxesEnabled
       ? 2.2 * cfg.softboxMult

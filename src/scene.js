@@ -13,13 +13,13 @@ import {
  * Hall interior dimensions (meters)
  * X-axis: -5.4 (stage back wall) -> +5.4 (front-right cutaway end)
  * Z-axis: -3.25 (solid far long wall) -> +3.25 (open front-left cutaway side)
- * Y-axis: 0 (floor) -> 3.55 (flat ceiling), with 45-deg roof bevel along Z = -3.25
+ * Y-axis: 0 (floor) -> 3.60 (flat ceiling), with 45-deg roof bevel along Z = -3.25
  */
 export const HALL = {
   length: 10.8,
   width: 6.5,
-  height: 3.55,
-  eaveHeight: 2.22,
+  height: 3.6,
+  eaveHeight: 2.26,
   bevelStartZ: -1.72,
   wallThick: 0.16,
   plinthHeight: 0.24,
@@ -695,10 +695,10 @@ function buildStageBackFeatures(root, mat) {
 
   root.add(crossGroup);
 
-  // 3. Ceiling-Suspended Flat-Screen TV on a vertical steel drop pole right over the front edge of the stage (x = -2.55)
-  const tvX = -2.55;
+  // 3. Ceiling-Suspended Flat-Screen TV on a vertical steel drop pole right over the front edge of the stage (x = -2.45)
+  const tvX = -2.45;
   const tvZ = 0.0;
-  const tvY = 2.46;
+  const tvY = 2.5;
   const tvGroup = new THREE.Group();
   tvGroup.name = 'CeilingSuspendedTV';
   tvGroup.position.set(tvX, tvY, tvZ);
@@ -878,10 +878,9 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   trussGroup.name = 'LightingTruss';
   root.add(trussGroup);
 
-  // Positioned slightly further into the hall than the stage-edge TV & PA speakers (x = -2.55)
-  // leaving a clean ~1.0m rigging separation between the speakers/TV line and the lighting truss
-  const trussX = -1.55;
-  const trussY = 2.94;
+  // Stage upper deck front edge at center is x = -2.42; truss is placed exactly 2.00m further into the hall (x = -0.42)
+  const trussX = -0.42;
+  const trussY = 2.98;
   const trussZStart = -1.82;
   const trussZEnd = 2.18;
   const trussLen = trussZEnd - trussZStart;
@@ -1225,7 +1224,7 @@ function buildSuspendedPASpeakers(root, mat) {
     const sp = new THREE.Group();
 
     // Vertical black steel ceiling mount pole & flange plate (stays upright while cabinet tilts)
-    const ceilingOffsetY = HALL.height - 2.98;
+    const ceilingOffsetY = HALL.height - 3.02;
     const yokeTopY = 0.23;
     const poleLen = Math.max(0.12, ceilingOffsetY - yokeTopY - 0.02);
     const pole = new THREE.Mesh(
@@ -1279,15 +1278,15 @@ function buildSuspendedPASpeakers(root, mat) {
     return sp;
   }
 
-  // Symmetrical pair of horizontal minimalist black PA speakers right over the front edge of the stage (x = -2.55),
+  // Symmetrical pair of horizontal minimalist black PA speakers right over the front edge of the stage (x = -2.45),
   // flanking the centered ceiling-hung TV (z = 0.0) cleanly under the flat ceiling (bevelStartZ = -1.72)
   const leftPA = createHorizontalBlackPA();
-  leftPA.position.set(-2.55, 2.98, 1.38);
+  leftPA.position.set(-2.45, 3.02, 1.38);
   leftPA.rotation.y = -0.16;
   paGroup.add(leftPA);
 
   const rightPA = createHorizontalBlackPA();
-  rightPA.position.set(-2.55, 2.98, -1.38);
+  rightPA.position.set(-2.45, 3.02, -1.38);
   rightPA.rotation.y = 0.16;
   paGroup.add(rightPA);
 }
@@ -1298,13 +1297,13 @@ function buildCeilingLEDs(root, mat) {
   root.add(ledGroup);
 
   const tubeMeshes = [];
-  // All utility ceiling LED battens aligned cleanly in ONE straight centerline along the hall (z = 0.0)
-  // spaced cleanly clear of the TV ceiling plate (x = -2.55) and truss (x = -1.55)
+  // All 4 utility ceiling LED battens aligned cleanly in ONE straight centerline along the hall (z = 0.0),
+  // spaced cleanly clear of the stage-edge TV plate (x = -2.45) and 2m-offset truss (x = -0.42)
   const fixturePositions = [
-    { x: -3.95, z: 0.0, len: 1.18 },
-    { x: -0.45, z: 0.0, len: 1.18 },
-    { x: 1.75, z: 0.0, len: 1.18 },
-    { x: 3.95, z: 0.0, len: 1.18 },
+    { x: -3.95, z: 0.0, len: 1.15 },
+    { x: -1.45, z: 0.0, len: 1.05 },
+    { x: 1.45, z: 0.0, len: 1.18 },
+    { x: 3.75, z: 0.0, len: 1.18 },
   ];
 
   for (const fx of fixturePositions) {
@@ -1498,9 +1497,9 @@ function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowPart
   const aimTarget = softboxParts.stageAimCenter || new THREE.Vector3(-4.05, 1.0, 0.0);
 
   softboxParts.lampPositions.forEach((pos) => {
-    const spot = new THREE.SpotLight(0xfff1dc, 28, 12, Math.PI / 3.0, 0.65, 1.45);
+    const spot = new THREE.SpotLight(0xfff1dc, 44, 16, Math.PI / 3.1, 0.65, 1.45);
     spot.position.copy(pos);
-    spot.target.position.set(aimTarget.x, 0.65, aimTarget.z);
+    spot.target.position.set(aimTarget.x, 0.72, aimTarget.z);
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
     spot.shadow.bias = -0.0006;
@@ -1514,9 +1513,9 @@ function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowPart
   const ceilingLights = [];
   const ceilingLightCoords = [
     { x: -3.95, y: HALL.height - 0.22, z: 0.0, intensity: 9.0 },
-    { x: -0.45, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
-    { x: 1.75, y: HALL.height - 0.22, z: 0.0, intensity: 12.5 },
-    { x: 3.95, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
+    { x: -1.45, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
+    { x: 1.45, y: HALL.height - 0.22, z: 0.0, intensity: 12.5 },
+    { x: 3.75, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
   ];
 
   for (const cl of ceilingLightCoords) {
