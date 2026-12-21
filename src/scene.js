@@ -1,0 +1,1241 @@
+import * as THREE from 'three';
+import {
+  createBirchPlywoodTextures,
+  createCarpetTextures,
+  createDarkWallTexture,
+  createPewWoodTextures,
+  createSoftboxHoodTexture,
+  createSpeakerGrilleTexture,
+  createStudioFloorTexture,
+} from './textures.js';
+
+/**
+ * Hall interior dimensions (meters)
+ * X-axis: -5.4 (stage back wall) -> +5.4 (front-right cutaway end)
+ * Z-axis: -3.25 (solid far long wall) -> +3.25 (open front-left cutaway side)
+ * Y-axis: 0 (floor) -> 3.55 (flat ceiling), with 45-deg roof bevel along Z = -3.25
+ */
+export const HALL = {
+  length: 10.8,
+  width: 6.5,
+  height: 3.55,
+  eaveHeight: 2.22,
+  bevelStartZ: -1.72,
+  wallThick: 0.16,
+  plinthHeight: 0.24,
+  plinthOverhang: 0.22,
+};
+
+export function buildWorshipHallScene(scene) {
+  const root = new THREE.Group();
+  root.name = 'WorshipHallDiorama';
+  scene.add(root);
+
+  // Generate procedural textures
+  const pewWoodTex = createPewWoodTextures();
+  const birchTex = createBirchPlywoodTextures();
+  const carpetTex = createCarpetTextures();
+  const darkWallTex = createDarkWallTexture();
+  const grilleTex = createSpeakerGrilleTexture();
+  const studioFloorTex = createStudioFloorTexture();
+  const softboxHoodTex = createSoftboxHoodTexture();
+
+  // Shared PBR Materials
+  const materials = {
+    birch: new THREE.MeshStandardMaterial({
+      map: birchTex.map,
+      color: 0xdccbb8,
+      roughness: 0.72,
+      metalness: 0.02,
+    }),
+    birchDarker: new THREE.MeshStandardMaterial({
+      map: birchTex.map,
+      color: 0xc2af9a,
+      roughness: 0.78,
+      metalness: 0.02,
+    }),
+    exteriorShell: new THREE.MeshStandardMaterial({
+      color: 0x161819,
+      roughness: 0.88,
+      metalness: 0.05,
+    }),
+    interiorWall: new THREE.MeshStandardMaterial({
+      map: darkWallTex,
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.02,
+    }),
+    ceilingDark: new THREE.MeshStandardMaterial({
+      map: darkWallTex,
+      color: 0xc8cdc6,
+      roughness: 0.95,
+      metalness: 0.02,
+    }),
+    carpet: new THREE.MeshStandardMaterial({
+      map: carpetTex.map,
+      bumpMap: carpetTex.bumpMap,
+      bumpScale: 0.014,
+      color: 0xb7cfc0,
+      roughness: 0.93,
+      metalness: 0.0,
+    }),
+    stageCarpet: new THREE.MeshStandardMaterial({
+      map: carpetTex.map,
+      bumpMap: carpetTex.bumpMap,
+      bumpScale: 0.012,
+      color: 0xc8ded0,
+      roughness: 0.9,
+      metalness: 0.0,
+    }),
+    stepTrim: new THREE.MeshStandardMaterial({
+      color: 0x141716,
+      roughness: 0.65,
+      metalness: 0.12,
+    }),
+    curtain: new THREE.MeshStandardMaterial({
+      color: 0x0d0f0e,
+      roughness: 0.96,
+      metalness: 0.0,
+    }),
+    pewWood: new THREE.MeshStandardMaterial({
+      map: pewWoodTex.map,
+      roughnessMap: pewWoodTex.roughnessMap,
+      color: 0xffd7b8,
+      roughness: 0.3,
+      metalness: 0.06,
+    }),
+    pewSeat: new THREE.MeshStandardMaterial({
+      color: 0x202422,
+      roughness: 0.86,
+      metalness: 0.02,
+    }),
+    pewMetal: new THREE.MeshStandardMaterial({
+      color: 0x141617,
+      roughness: 0.45,
+      metalness: 0.65,
+    }),
+    aluminum: new THREE.MeshStandardMaterial({
+      color: 0xd0d4d8,
+      roughness: 0.28,
+      metalness: 0.88,
+    }),
+    darkMetal: new THREE.MeshStandardMaterial({
+      color: 0x1e2124,
+      roughness: 0.42,
+      metalness: 0.78,
+    }),
+    speakerBox: new THREE.MeshStandardMaterial({
+      color: 0x17191a,
+      roughness: 0.72,
+      metalness: 0.14,
+    }),
+    speakerGrille: new THREE.MeshStandardMaterial({
+      map: grilleTex,
+      color: 0x2a2d30,
+      roughness: 0.55,
+      metalness: 0.55,
+    }),
+    paCabinet: new THREE.MeshStandardMaterial({
+      color: 0x2a1f1c,
+      roughness: 0.52,
+      metalness: 0.28,
+    }),
+    paCone: new THREE.MeshStandardMaterial({
+      color: 0x6b473d,
+      roughness: 0.42,
+      metalness: 0.25,
+    }),
+    softboxHood: new THREE.MeshStandardMaterial({
+      map: softboxHoodTex,
+      color: 0xffffff,
+      roughness: 0.82,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    }),
+    softboxDiffuser: new THREE.MeshStandardMaterial({
+      color: 0xfff8ee,
+      emissive: 0xfff0d8,
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+      side: THREE.DoubleSide,
+    }),
+    ledTube: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xf7fbff,
+      emissiveIntensity: 3.4,
+      roughness: 0.15,
+    }),
+    crossMetal: new THREE.MeshStandardMaterial({
+      color: 0x26292a,
+      roughness: 0.34,
+      metalness: 0.78,
+    }),
+    crossGlow: new THREE.MeshStandardMaterial({
+      color: 0xcfdad4,
+      emissive: 0xa8bcb2,
+      emissiveIntensity: 0.65,
+      roughness: 0.4,
+    }),
+    tvBezel: new THREE.MeshStandardMaterial({
+      color: 0x121315,
+      roughness: 0.38,
+      metalness: 0.45,
+    }),
+    tvScreen: new THREE.MeshStandardMaterial({
+      color: 0x1c1411,
+      roughness: 0.12,
+      metalness: 0.28,
+    }),
+    studioFloor: new THREE.MeshStandardMaterial({
+      map: studioFloorTex,
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.04,
+    }),
+  };
+
+  // 1. Studio backdrop floor plane (receives shadow from diorama plinth)
+  const studioFloor = new THREE.Mesh(new THREE.CircleGeometry(46, 64), materials.studioFloor);
+  studioFloor.rotation.x = -Math.PI / 2;
+  studioFloor.position.y = -(HALL.plinthHeight + 0.08);
+  studioFloor.receiveShadow = true;
+  root.add(studioFloor);
+
+  // 2. Architectural Cutaway Shell & Stepped Birch Plinth
+  buildDioramaShell(root, materials);
+
+  // 3. Curved Two-Step Stage & Floor Monitors
+  buildCurvedStage(root, materials);
+  buildStageMonitors(root, materials);
+
+  // 4. Stage Back Wall Details: Pleated Curtains, Architectural Cross, Wall TV
+  const crossGlowParts = buildStageBackFeatures(root, materials);
+
+  // 5. Overhead Rigging: Aluminum Box Truss, Two Studio Softboxes, Two PA Speakers
+  const softboxParts = buildOverheadTrussAndSoftboxes(root, materials);
+  buildSuspendedPASpeakers(root, materials);
+
+  // 6. Ceiling Linear LED Batten Lights
+  const ceilingParts = buildCeilingLEDs(root, materials);
+
+  // 7. Two Columns x 7 Rows = 14 Detailed Wooden & Metal Pews
+  buildSeatingPews(root, materials);
+
+  // 8. Studio & Interior Lighting Rig
+  const lights = buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowParts);
+
+  return {
+    root,
+    lights,
+    materials,
+    softboxParts,
+    ceilingParts,
+    crossGlowParts,
+  };
+}
+
+function buildDioramaShell(root, mat) {
+  const { length: L, width: W, height: H, eaveHeight: EH, bevelStartZ: BZ, wallThick: T, plinthHeight: PH, plinthOverhang: PO } = HALL;
+  const halfL = L / 2;
+  const halfW = W / 2;
+
+  const shellGroup = new THREE.Group();
+  shellGroup.name = 'DioramaShell';
+  root.add(shellGroup);
+
+  // Outer stepped plinth base (light birch wood)
+  const basePlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * (T + PO), PH, W + 2 * (T + PO)),
+    mat.birch
+  );
+  basePlinth.position.set(0, -PH / 2 - 0.08, 0);
+  basePlinth.castShadow = true;
+  basePlinth.receiveShadow = true;
+  shellGroup.add(basePlinth);
+
+  // Inner floor slab (slightly inset above plinth, creates crisp stepped architectural lip)
+  const floorTray = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * T, 0.1, W + 2 * T),
+    mat.birchDarker
+  );
+  floorTray.position.set(0, -0.05, 0);
+  floorTray.castShadow = true;
+  floorTray.receiveShadow = true;
+  shellGroup.add(floorTray);
+
+  // Interior green carpeted floor
+  const floorCarpet = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat.carpet);
+  floorCarpet.rotation.x = -Math.PI / 2;
+  floorCarpet.position.set(0, 0.002, 0);
+  floorCarpet.receiveShadow = true;
+  shellGroup.add(floorCarpet);
+
+  // Subtle birch perimeter trim along the two open cutaway floor edges
+  const frontCutCurb = new THREE.Mesh(new THREE.BoxGeometry(L + T, 0.075, T), mat.birch);
+  frontCutCurb.position.set(-T / 2, 0.0375, halfW + T / 2);
+  frontCutCurb.castShadow = true;
+  frontCutCurb.receiveShadow = true;
+  shellGroup.add(frontCutCurb);
+
+  const rightCutCurb = new THREE.Mesh(new THREE.BoxGeometry(T, 0.075, W + 2 * T), mat.birch);
+  rightCutCurb.position.set(halfL + T / 2, 0.0375, 0);
+  rightCutCurb.castShadow = true;
+  rightCutCurb.receiveShadow = true;
+  shellGroup.add(rightCutCurb);
+
+  // 2D Cross-section helper for the room shell (in Z-Y plane, extruded along X)
+  // Interior polygon points (in Z, Y):
+  // (+halfW, 0) -> (+halfW, H) -> (BZ, H) -> (-halfW, EH) -> (-halfW, 0)
+
+  // A. Solid Stage Back Wall (at X = -halfL, thickness T outward toward -X)
+  // Note: rotateY(+PI/2) maps shape (sx, sy, sz) -> world (sz, sy, -sx), so sx = -world_z.
+  const backWallShape = new THREE.Shape();
+  backWallShape.moveTo(-(halfW + T), 0);
+  backWallShape.lineTo(halfW + T, 0);
+  backWallShape.lineTo(halfW + T, EH + 0.06);
+  backWallShape.lineTo(-(BZ - 0.05), H + T);
+  backWallShape.lineTo(-(halfW + T), H + T);
+  backWallShape.closePath();
+
+  const backWallGeo = new THREE.ExtrudeGeometry(backWallShape, {
+    depth: T,
+    bevelEnabled: false,
+  });
+  backWallGeo.rotateY(Math.PI / 2);
+  const backWall = new THREE.Mesh(backWallGeo, mat.exteriorShell);
+  backWall.position.set(-halfL - T, 0, 0);
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  shellGroup.add(backWall);
+
+  // Interior dark plaster face of stage back wall (normal points +X into the room)
+  const backInnerShape = new THREE.Shape();
+  backInnerShape.moveTo(-halfW, 0);
+  backInnerShape.lineTo(halfW, 0);
+  backInnerShape.lineTo(halfW, EH);
+  backInnerShape.lineTo(-BZ, H);
+  backInnerShape.lineTo(-halfW, H);
+  backInnerShape.closePath();
+
+  const backInnerGeo = new THREE.ShapeGeometry(backInnerShape);
+  backInnerGeo.rotateY(Math.PI / 2);
+  // Normalize UVs across the interior wall face
+  const biPos = backInnerGeo.attributes.position;
+  const biUv = backInnerGeo.attributes.uv;
+  for (let i = 0; i < biPos.count; i++) {
+    biUv.setXY(i, (biPos.getZ(i) + halfW) / W, biPos.getY(i) / H);
+  }
+  biUv.needsUpdate = true;
+
+  const backInner = new THREE.Mesh(backInnerGeo, mat.interiorWall);
+  backInner.position.set(-halfL + 0.005, 0, 0);
+  backInner.receiveShadow = true;
+  shellGroup.add(backInner);
+
+  // Birch cutaway edge facing +Z on the left vertical pillar (stage back wall cut edge)
+  const leftPillarCut = new THREE.Mesh(new THREE.BoxGeometry(T + 0.008, H + T, 0.03), mat.birch);
+  leftPillarCut.position.set(-halfL - T / 2, (H + T) / 2, halfW + T - 0.01);
+  leftPillarCut.castShadow = true;
+  leftPillarCut.receiveShadow = true;
+  shellGroup.add(leftPillarCut);
+
+  // Also cover the front-facing (+X) vertical thickness of the left birch frame edge so it reads clean from all angles
+  const leftPillarFace = new THREE.Mesh(new THREE.BoxGeometry(0.03, H + T, T + 0.008), mat.birch);
+  leftPillarFace.position.set(-halfL - 0.01, (H + T) / 2, halfW + T / 2);
+  leftPillarFace.castShadow = true;
+  leftPillarFace.receiveShadow = true;
+  shellGroup.add(leftPillarFace);
+
+  // B. Solid Far Long Wall (at Z = -halfW, vertical up to EH)
+  const farWallOut = new THREE.Mesh(
+    new THREE.BoxGeometry(L + T, EH + 0.06, T),
+    mat.exteriorShell
+  );
+  farWallOut.position.set(-T / 2, (EH + 0.06) / 2, -halfW - T / 2);
+  farWallOut.castShadow = true;
+  farWallOut.receiveShadow = true;
+  shellGroup.add(farWallOut);
+
+  const farWallInner = new THREE.Mesh(new THREE.PlaneGeometry(L, EH), mat.interiorWall);
+  farWallInner.position.set(0, EH / 2, -halfW + 0.004);
+  farWallInner.receiveShadow = true;
+  shellGroup.add(farWallInner);
+
+  // C. Sloped Chamfered Roof Facet (from (-halfW, EH) to (BZ, H))
+  const dz = BZ - -halfW; // positive (~1.53m)
+  const dy = H - EH; // positive (~1.33m)
+  const slopeLen = Math.hypot(dz, dy);
+  const slopeAngle = Math.atan2(dy, dz); // ~41 deg
+
+  const slopeMidZ = (-halfW + BZ) / 2;
+  const slopeMidY = (EH + H) / 2;
+
+  const slopeGroup = new THREE.Group();
+  slopeGroup.position.set(0, slopeMidY, slopeMidZ);
+  slopeGroup.rotation.x = -slopeAngle;
+
+  // Outer shell slab for sloped roof
+  const slopeSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(L + T, T, slopeLen + 0.14),
+    mat.exteriorShell
+  );
+  slopeSlab.position.set(-T / 2, T / 2, 0);
+  slopeSlab.castShadow = true;
+  slopeSlab.receiveShadow = true;
+  slopeGroup.add(slopeSlab);
+
+  // Interior dark matte face of sloped ceiling
+  const slopeInner = new THREE.Mesh(new THREE.PlaneGeometry(L, slopeLen + 0.02), mat.ceilingDark);
+  slopeInner.rotation.x = Math.PI / 2;
+  slopeInner.position.set(0, -0.003, 0);
+  slopeInner.receiveShadow = true;
+  slopeGroup.add(slopeInner);
+  shellGroup.add(slopeGroup);
+
+  // D. Flat Main Ceiling Slab (from BZ to +halfW + T)
+  const flatWidth = halfW + T - BZ;
+  const flatMidZ = (BZ + halfW + T) / 2;
+
+  const flatRoofSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(L + T, T, flatWidth),
+    mat.exteriorShell
+  );
+  flatRoofSlab.position.set(-T / 2, H + T / 2, flatMidZ - 0.028);
+  flatRoofSlab.castShadow = true;
+  flatRoofSlab.receiveShadow = true;
+  shellGroup.add(flatRoofSlab);
+
+  const flatCeilingInner = new THREE.Mesh(
+    new THREE.PlaneGeometry(L, halfW - BZ + 0.02),
+    mat.ceilingDark
+  );
+  flatCeilingInner.rotation.x = Math.PI / 2;
+  flatCeilingInner.position.set(0, H - 0.003, (BZ + halfW) / 2);
+  flatCeilingInner.receiveShadow = true;
+  shellGroup.add(flatCeilingInner);
+
+  // E. Crisp Pale Birch Plywood Cutaway Frame Edges (matching the bright cross-section outline in the photo)
+  // 1) Long top cutaway roof edge along Z = +halfW + T
+  const topLongCutEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(L + T + 0.012, T + 0.006, 0.036),
+    mat.birch
+  );
+  topLongCutEdge.position.set(-T / 2, H + T / 2, halfW + T - 0.008);
+  topLongCutEdge.castShadow = true;
+  topLongCutEdge.receiveShadow = true;
+  shellGroup.add(topLongCutEdge);
+
+  // 2) Front-right cutaway cross-section cap at X = +halfL (flat roof + sloped roof + far wall vertical)
+  // Uses sx = -world_z so rotateY(+PI/2) places vertices directly with outward +X normals
+  const capShape = new THREE.Shape();
+  capShape.moveTo(-(halfW + T), H);
+  capShape.lineTo(-BZ, H);
+  capShape.lineTo(halfW, EH);
+  capShape.lineTo(halfW, 0);
+  capShape.lineTo(halfW + T, 0);
+  capShape.lineTo(halfW + T, EH + 0.08);
+  capShape.lineTo(-(BZ - 0.06), H + T);
+  capShape.lineTo(-(halfW + T), H + T);
+  capShape.closePath();
+
+  const capGeo = new THREE.ExtrudeGeometry(capShape, {
+    depth: 0.032,
+    bevelEnabled: false,
+  });
+  capGeo.rotateY(Math.PI / 2);
+  const frontRightCap = new THREE.Mesh(capGeo, mat.birch);
+  frontRightCap.position.set(halfL - 0.004, 0, 0);
+  frontRightCap.castShadow = true;
+  frontRightCap.receiveShadow = true;
+  shellGroup.add(frontRightCap);
+
+  // Also add thin birch underside lip on the cantilevered front-left roof edge so it catches light cleanly
+  const topUnderLip = new THREE.Mesh(
+    new THREE.BoxGeometry(L + T, 0.025, T),
+    mat.birchDarker
+  );
+  topUnderLip.position.set(-T / 2, H + 0.004, halfW + T / 2);
+  shellGroup.add(topUnderLip);
+}
+
+function buildCurvedStage(root, mat) {
+  const { length: L, width: W } = HALL;
+  const halfL = L / 2;
+  const halfW = W / 2;
+
+  const stageGroup = new THREE.Group();
+  stageGroup.name = 'CurvedStage';
+  root.add(stageGroup);
+
+  // Helper to create an extruded curved stage deck spanning Z in [-halfW, +halfW]
+  // Starting from X = -halfL out to X = frontEdgeX + curveBulge * cos(...)
+  function makeStageTier(frontEdgeX, bulge, height, yBottom, carpetMat) {
+    const shape = new THREE.Shape();
+    const steps = 40;
+    shape.moveTo(-halfL, -halfW);
+    shape.lineTo(-halfL, halfW);
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps; // 0 (+halfW) -> 1 (-halfW)
+      const z = halfW - t * W;
+      const norm = z / halfW; // +1 .. -1
+      const x = frontEdgeX + bulge * Math.cos(norm * (Math.PI / 2));
+      shape.lineTo(x, z);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: height,
+      bevelEnabled: false,
+      curveSegments: 32,
+    });
+    // Extrude is along +Z; rotate -PI/2 around X so shape (x, y) -> world (x, -z) and depth -> +Y!
+    geo.rotateX(-Math.PI / 2);
+
+    // Fix UVs for clean carpet tiling on top surface
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, (pos.getX(i) + halfL) * 0.18, (pos.getZ(i) + halfW) * 0.18);
+    }
+    uv.needsUpdate = true;
+
+    const mesh = new THREE.Mesh(geo, [carpetMat, mat.stepTrim]);
+    mesh.position.y = yBottom;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  // Lower curved step (y = 0 -> 0.20)
+  const lowerStep = makeStageTier(-2.42, 0.42, 0.2, 0.001, mat.carpet);
+  stageGroup.add(lowerStep);
+
+  // Upper main stage deck (y = 0.20 -> 0.41)
+  const upperDeck = makeStageTier(-2.82, 0.4, 0.21, 0.201, mat.stageCarpet);
+  stageGroup.add(upperDeck);
+
+  // Crisp dark metallic/rubber nosing strips along both curved lips
+  function addCurvedNosing(frontEdgeX, bulge, yTop) {
+    const pts = [];
+    const segs = 36;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const z = -halfW + t * W;
+      const norm = z / halfW;
+      const x = frontEdgeX + bulge * Math.cos(norm * (Math.PI / 2)) + 0.008;
+      pts.push(new THREE.Vector3(x, yTop, z));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.014, 8, false), mat.stepTrim);
+    tube.castShadow = true;
+    stageGroup.add(tube);
+  }
+
+  addCurvedNosing(-2.42, 0.42, 0.198);
+  addCurvedNosing(-2.82, 0.4, 0.408);
+}
+
+function createWedgeMonitor(mat) {
+  const g = new THREE.Group();
+
+  // Slanted floor monitor wedge cross-section (side profile)
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(0.42, 0);
+  shape.lineTo(0.42, 0.11);
+  shape.lineTo(0.14, 0.34);
+  shape.lineTo(0.02, 0.32);
+  shape.lineTo(0, 0.22);
+  shape.closePath();
+
+  const bodyGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.62,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+  });
+  bodyGeo.translate(-0.21, 0, -0.31);
+
+  const body = new THREE.Mesh(bodyGeo, mat.speakerBox);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  // Recessed perforated steel grille on the angled front face
+  const grilleAngle = Math.atan2(0.34 - 0.11, 0.42 - 0.14);
+  const grilleLen = Math.hypot(0.42 - 0.14, 0.34 - 0.11);
+  const grille = new THREE.Mesh(
+    new THREE.BoxGeometry(grilleLen * 0.88, 0.014, 0.54),
+    mat.speakerGrille
+  );
+  grille.position.set(0.075, 0.228, 0);
+  grille.rotation.z = -grilleAngle;
+  grille.castShadow = true;
+  g.add(grille);
+
+  // Side recessed carry handles
+  const handleGeo = new THREE.BoxGeometry(0.12, 0.06, 0.018);
+  for (const side of [-1, 1]) {
+    const handle = new THREE.Mesh(handleGeo, mat.darkMetal);
+    handle.position.set(-0.02, 0.13, side * 0.315);
+    g.add(handle);
+  }
+
+  return g;
+}
+
+function buildStageMonitors(root, mat) {
+  const stageY = 0.412;
+
+  // Left floor wedge monitor (closer to +Z cutaway edge)
+  const leftMon = createWedgeMonitor(mat);
+  leftMon.position.set(-3.12, stageY, 2.02);
+  leftMon.rotation.y = Math.PI + 0.32;
+  root.add(leftMon);
+
+  // Trailing black XLR cable from left monitor toward back-left curtain (just like the photo!)
+  const cableCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.32, stageY + 0.02, 2.25),
+    new THREE.Vector3(-3.65, stageY + 0.012, 2.55),
+    new THREE.Vector3(-4.25, stageY + 0.012, 2.75),
+    new THREE.Vector3(-4.95, stageY + 0.012, 2.6),
+    new THREE.Vector3(-5.32, stageY + 0.012, 2.2),
+  ]);
+  const cable = new THREE.Mesh(
+    new THREE.TubeGeometry(cableCurve, 28, 0.011, 6, false),
+    mat.pewMetal
+  );
+  cable.castShadow = true;
+  root.add(cable);
+
+  // Right floor wedge monitor (toward -Z side)
+  const rightMon = createWedgeMonitor(mat);
+  rightMon.position.set(-3.08, stageY, -1.68);
+  rightMon.rotation.y = Math.PI - 0.36;
+  root.add(rightMon);
+}
+
+function buildStageBackFeatures(root, mat) {
+  const backX = -HALL.length / 2;
+  const stageY = 0.41;
+
+  // 1. Pleated matte black velvet stage curtains along left & right flanks of the stage back wall
+  const curtainGroup = new THREE.Group();
+  curtainGroup.name = 'StageCurtains';
+
+  function addCurtainSection(zStart, zEnd, topY) {
+    const width = Math.abs(zEnd - zStart);
+    const folds = Math.max(8, Math.floor(width / 0.11));
+    const h = topY - stageY;
+    const geo = new THREE.PlaneGeometry(width, h, folds * 4, 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const wave = Math.sin((px / width) * folds * Math.PI * 2) * 0.055;
+      pos.setZ(i, wave);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat.curtain);
+    mesh.rotation.y = Math.PI / 2;
+    mesh.position.set(backX + 0.11, stageY + h / 2, (zStart + zEnd) / 2);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    curtainGroup.add(mesh);
+  }
+
+  // Left heavy drapery behind stage (ends cleanly clear of the cross)
+  addCurtainSection(2.05, 3.22, HALL.height - 0.04);
+  // Right flank curtain behind stage
+  addCurtainSection(-3.2, -1.78, HALL.eaveHeight + 0.55);
+  root.add(curtainGroup);
+
+  // 2. Architectural Wall-Mounted Cross (positioned cleanly clear of curtain, PA speaker, and TV)
+  const crossGroup = new THREE.Group();
+  crossGroup.position.set(backX + 0.095, 2.02, 1.38);
+
+  const vertBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.26, 0.064), mat.crossMetal);
+  vertBar.castShadow = true;
+  crossGroup.add(vertBar);
+
+  const horizBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.064, 0.74), mat.crossMetal);
+  horizBar.position.set(0, 0.23, 0);
+  horizBar.castShadow = true;
+  crossGroup.add(horizBar);
+
+  // Subtle recessed halo backing behind the cross so its edges rim-light cleanly
+  const glowVert = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.28, 0.084), mat.crossGlow);
+  glowVert.position.set(-0.032, 0, 0);
+  crossGroup.add(glowVert);
+
+  const glowHoriz = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.084, 0.76), mat.crossGlow);
+  glowHoriz.position.set(-0.032, 0.23, 0);
+  crossGroup.add(glowHoriz);
+
+  root.add(crossGroup);
+
+  // 3. Wall-Mounted Flat-Screen TV / Display (to the right of the cross)
+  const tvGroup = new THREE.Group();
+  tvGroup.position.set(backX + 0.14, 2.15, -0.15);
+
+  const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.82, 1.42), mat.tvBezel);
+  tvFrame.castShadow = true;
+  tvGroup.add(tvFrame);
+
+  const tvPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.76), mat.tvScreen);
+  tvPanel.rotation.y = Math.PI / 2;
+  tvPanel.position.set(0.03, 0, 0);
+  tvGroup.add(tvPanel);
+
+  // Wall mount arm
+  const mountArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.36), mat.darkMetal);
+  mountArm.position.set(-0.07, 0, 0);
+  tvGroup.add(mountArm);
+
+  root.add(tvGroup);
+
+  return {
+    glowMeshes: [glowVert, glowHoriz],
+    crossPosition: crossGroup.position.clone(),
+  };
+}
+
+function buildOverheadTrussAndSoftboxes(root, mat) {
+  const trussGroup = new THREE.Group();
+  trussGroup.name = 'LightingTruss';
+  root.add(trussGroup);
+
+  const trussX = -2.22;
+  const trussY = 2.94;
+  const trussZStart = -1.58;
+  const trussZEnd = 2.22;
+  const trussLen = trussZEnd - trussZStart;
+  const trussMidZ = (trussZStart + trussZEnd) / 2;
+  const halfBox = 0.125;
+
+  // 4 main horizontal brushed-aluminum chords running along Z
+  const chordGeo = new THREE.CylinderGeometry(0.018, 0.018, trussLen, 10);
+  chordGeo.rotateX(Math.PI / 2);
+
+  const corners = [
+    [-halfBox, -halfBox],
+    [halfBox, -halfBox],
+    [-halfBox, halfBox],
+    [halfBox, halfBox],
+  ];
+
+  for (const [dx, dy] of corners) {
+    const chord = new THREE.Mesh(chordGeo, mat.aluminum);
+    chord.position.set(trussX + dx, trussY + dy, trussMidZ);
+    chord.castShadow = true;
+    trussGroup.add(chord);
+  }
+
+  // Helper to place cylindrical strut between two 3D points
+  const yUp = new THREE.Vector3(0, 1, 0);
+  function addStrut(p1, p2, radius = 0.009) {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 6), mat.aluminum);
+    strut.position.copy(p1).add(p2).multiplyScalar(0.5);
+    strut.quaternion.setFromUnitVectors(yUp, dir.normalize());
+    trussGroup.add(strut);
+  }
+
+  // Zigzag diagonal lacing on all 4 sides + end frames
+  const bays = 14;
+  const bayLen = trussLen / bays;
+  for (let i = 0; i <= bays; i++) {
+    const z0 = trussZStart + i * bayLen;
+    if (i === 0 || i === bays || i % 2 === 0) {
+      const p00 = new THREE.Vector3(trussX - halfBox, trussY - halfBox, z0);
+      const p10 = new THREE.Vector3(trussX + halfBox, trussY - halfBox, z0);
+      const p11 = new THREE.Vector3(trussX + halfBox, trussY + halfBox, z0);
+      const p01 = new THREE.Vector3(trussX - halfBox, trussY + halfBox, z0);
+      addStrut(p00, p10, 0.011);
+      addStrut(p10, p11, 0.011);
+      addStrut(p11, p01, 0.011);
+      addStrut(p01, p00, 0.011);
+    }
+
+    if (i < bays) {
+      const z1 = z0 + bayLen;
+      const flip = i % 2 === 0;
+      addStrut(
+        new THREE.Vector3(trussX + halfBox, trussY + (flip ? -halfBox : halfBox), z0),
+        new THREE.Vector3(trussX + halfBox, trussY + (flip ? halfBox : -halfBox), z1)
+      );
+      addStrut(
+        new THREE.Vector3(trussX - halfBox, trussY + (flip ? halfBox : -halfBox), z0),
+        new THREE.Vector3(trussX - halfBox, trussY + (flip ? -halfBox : halfBox), z1)
+      );
+      addStrut(
+        new THREE.Vector3(trussX + (flip ? -halfBox : halfBox), trussY + halfBox, z0),
+        new THREE.Vector3(trussX + (flip ? halfBox : -halfBox), trussY + halfBox, z1)
+      );
+      addStrut(
+        new THREE.Vector3(trussX + (flip ? halfBox : -halfBox), trussY - halfBox, z0),
+        new THREE.Vector3(trussX + (flip ? -halfBox : halfBox), trussY - halfBox, z1)
+      );
+    }
+  }
+
+  // Ceiling suspension hangers & steel clamps holding the truss to the roof
+  const hangerZs = [-1.25, 0.35, 1.95];
+  for (const hz of hangerZs) {
+    const rodLen = HALL.height - (trussY + halfBox);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, rodLen, 8), mat.darkMetal);
+    rod.position.set(trussX, trussY + halfBox + rodLen / 2, hz);
+    trussGroup.add(rod);
+
+    const ceilPlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.025, 0.18), mat.darkMetal);
+    ceilPlate.position.set(trussX, HALL.height - 0.014, hz);
+    trussGroup.add(ceilPlate);
+  }
+
+  // Helper: exact tapered rectangular softbox hood frustum (wide horizontally along Z, sleek vertically along Y)
+  function createRectangularFrustumGeo(backW, backH, frontW, frontH, depth) {
+    const hwB = backW / 2;
+    const hhB = backH / 2;
+    const hwF = frontW / 2;
+    const hhF = frontH / 2;
+    const xB = depth / 2;
+    const xF = -depth / 2;
+
+    // 4 trapezoid side panels (top, bottom, left, right)
+    const positions = [];
+    const uvs = [];
+
+    function pushQuad(a, b, c, d) {
+      positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    }
+
+    const bTL = [xB, hhB, hwB];
+    const bTR = [xB, hhB, -hwB];
+    const bBR = [xB, -hhB, -hwB];
+    const bBL = [xB, -hhB, hwB];
+
+    const fTL = [xF, hhF, hwF];
+    const fTR = [xF, hhF, -hwF];
+    const fBR = [xF, -hhF, -hwF];
+    const fBL = [xF, -hhF, hwF];
+
+    // Top panel
+    pushQuad(fTL, fTR, bTR, bTL);
+    // Bottom panel (branded panel visible from below/front!)
+    pushQuad(bBL, bBR, fBR, fBL);
+    // Left (+Z) panel
+    pushQuad(bTL, bBL, fBL, fTL);
+    // Right (-Z) panel
+    pushQuad(fTR, fBR, bBR, bTR);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const sharedHoodGeo = createRectangularFrustumGeo(0.24, 0.22, 0.94, 0.48, 0.44);
+
+  // Two Studio Softboxes suspended below the truss, angled toward the stage
+  const diffuserMeshes = [];
+  const lampPositions = [];
+
+  function createSoftbox(zPos) {
+    const sb = new THREE.Group();
+    sb.position.set(trussX + 0.04, trussY - halfBox - 0.04, zPos);
+
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), mat.darkMetal);
+    clamp.position.y = -0.02;
+    sb.add(clamp);
+
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, -0.24, 0);
+    // Tilt down toward stage (-X)
+    headPivot.rotation.z = -0.46;
+    sb.add(headPivot);
+
+    // Cylindrical studio lamp body at rear (+X) of softbox
+    const lampBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.118, 0.26, 18),
+      mat.darkMetal
+    );
+    lampBody.rotation.z = Math.PI / 2;
+    lampBody.position.set(0.26, 0, 0);
+    lampBody.castShadow = true;
+    headPivot.add(lampBody);
+
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.124, 0.124, 0.036, 18),
+      mat.aluminum
+    );
+    ring.rotation.z = Math.PI / 2;
+    ring.position.set(0.16, 0, 0);
+    headPivot.add(ring);
+
+    const backCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.1, 0.055, 16),
+      mat.aluminum
+    );
+    backCap.rotation.z = Math.PI / 2;
+    backCap.position.set(0.4, 0, 0);
+    headPivot.add(backCap);
+
+    // Yoke arms connecting clamp to lamp body
+    const yokeTop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.024, 0.32), mat.darkMetal);
+    yokeTop.position.set(0.24, 0.22, 0);
+    headPivot.add(yokeTop);
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.24, 0.02), mat.darkMetal);
+      arm.position.set(0.24, 0.11, s * 0.15);
+      headPivot.add(arm);
+    }
+
+    // Tapered rectangular fabric softbox hood (0.94m wide along Z x 0.48m tall along Y)
+    const hood = new THREE.Mesh(sharedHoodGeo, mat.softboxHood);
+    hood.position.set(-0.08, 0, 0);
+    hood.castShadow = true;
+    headPivot.add(hood);
+
+    // Glowing white front diffuser neatly recessed INSIDE the hood mouth (-X side)
+    const diffuser = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.43), mat.softboxDiffuser);
+    diffuser.rotation.y = -Math.PI / 2;
+    diffuser.position.set(-0.275, 0, 0);
+    headPivot.add(diffuser);
+    diffuserMeshes.push(diffuser);
+
+    trussGroup.add(sb);
+    lampPositions.push(new THREE.Vector3(trussX - 0.15, trussY - 0.42, zPos));
+  }
+
+  createSoftbox(1.06);
+  createSoftbox(-0.36);
+
+  return {
+    diffuserMeshes,
+    lampPositions,
+  };
+}
+
+function buildSuspendedPASpeakers(root, mat) {
+  const paGroup = new THREE.Group();
+  paGroup.name = 'SuspendedPASpeakers';
+  root.add(paGroup);
+
+  function createPASpeaker() {
+    const sp = new THREE.Group();
+
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.6), mat.paCabinet);
+    cab.castShadow = true;
+    cab.receiveShadow = true;
+    sp.add(cab);
+
+    const baffle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.38, 0.54), mat.darkMetal);
+    baffle.position.set(0.27, 0, 0);
+    sp.add(baffle);
+
+    const wooferRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.018, 12, 24),
+      mat.paCone
+    );
+    wooferRing.rotation.y = Math.PI / 2;
+    wooferRing.position.set(0.295, -0.01, -0.09);
+    sp.add(wooferRing);
+
+    const wooferCone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.135, 0.042, 0.055, 20),
+      mat.paCone
+    );
+    wooferCone.rotation.z = -Math.PI / 2;
+    wooferCone.position.set(0.27, -0.01, -0.09);
+    sp.add(wooferCone);
+
+    const dustCap = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), mat.darkMetal);
+    dustCap.scale.set(0.5, 1, 1);
+    dustCap.position.set(0.26, -0.01, -0.09);
+    sp.add(dustCap);
+
+    const horn = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.15, 0.15), mat.paCone);
+    horn.position.set(0.285, 0.04, 0.15);
+    sp.add(horn);
+
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 8), mat.darkMetal);
+    rod.position.set(0, 0.37, 0);
+    sp.add(rod);
+
+    return sp;
+  }
+
+  // Left upper PA speaker
+  const leftPA = createPASpeaker();
+  leftPA.position.set(-4.35, 3.04, 1.82);
+  leftPA.rotation.z = -0.22;
+  leftPA.rotation.y = -0.22;
+  paGroup.add(leftPA);
+
+  // Right upper PA speaker
+  const rightPA = createPASpeaker();
+  rightPA.position.set(-4.25, 3.04, -0.78);
+  rightPA.rotation.z = -0.22;
+  rightPA.rotation.y = 0.22;
+  paGroup.add(rightPA);
+}
+
+function buildCeilingLEDs(root, mat) {
+  const ledGroup = new THREE.Group();
+  ledGroup.name = 'CeilingLEDs';
+  root.add(ledGroup);
+
+  const tubeMeshes = [];
+  const fixturePositions = [
+    // Crisp glowing white linear LED ceiling fixtures matching the reference photo
+    { x: -2.4, z: 0.72, len: 1.15 },
+    { x: -0.2, z: 0.22, len: 1.18 },
+    { x: 2.35, z: -0.22, len: 1.25 },
+    { x: -3.2, z: 2.05, len: 0.95 },
+  ];
+
+  for (const fx of fixturePositions) {
+    const g = new THREE.Group();
+    g.position.set(fx.x, HALL.height - 0.032, fx.z);
+
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(fx.len + 0.08, 0.028, 0.09), mat.darkMetal);
+    housing.position.y = 0.014;
+    g.add(housing);
+
+    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(fx.len, 0.028, 0.068), mat.ledTube);
+    diffuser.position.y = -0.008;
+    g.add(diffuser);
+    tubeMeshes.push(diffuser);
+
+    for (const s of [-1, 1]) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.094), mat.aluminum);
+      cap.position.set(s * (fx.len / 2 + 0.02), 0.004, 0);
+      g.add(cap);
+    }
+
+    ledGroup.add(g);
+  }
+
+  return {
+    tubeMeshes,
+    fixturePositions,
+  };
+}
+
+function createSinglePew(mat, seedOffset = 0) {
+  const pew = new THREE.Group();
+  const width = 2.28;
+  const seatHeight = 0.45;
+  const seatDepth = 0.42;
+  const legProfile = 0.032;
+
+  // 1. Upholstered dark seat cushion
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(seatDepth, 0.055, width), mat.pewSeat);
+  seat.position.set(0, seatHeight, 0);
+  seat.castShadow = true;
+  seat.receiveShadow = true;
+  pew.add(seat);
+
+  const seatTop = new THREE.Mesh(
+    new THREE.BoxGeometry(seatDepth - 0.03, 0.016, width - 0.03),
+    mat.pewSeat
+  );
+  seatTop.position.set(0, seatHeight + 0.031, 0);
+  pew.add(seatTop);
+
+  // 2. Continuous warm lacquered two-plank wooden backrest
+  const backTilt = -0.17;
+  const backGroup = new THREE.Group();
+  backGroup.position.set(seatDepth / 2 + 0.035, seatHeight + 0.27, 0);
+  backGroup.rotation.z = backTilt;
+
+  const woodMat = mat.pewWood;
+  const plankGeoUpper = new THREE.BoxGeometry(0.036, 0.165, width - 0.04);
+  const plankGeoLower = new THREE.BoxGeometry(0.036, 0.155, width - 0.04);
+
+  for (const geo of [plankGeoUpper, plankGeoLower]) {
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) + seedOffset * 0.17, uv.getY(i) + seedOffset * 0.23);
+    }
+    uv.needsUpdate = true;
+  }
+
+  const upperPlank = new THREE.Mesh(plankGeoUpper, woodMat);
+  upperPlank.position.set(0, 0.095, 0);
+  upperPlank.castShadow = true;
+  upperPlank.receiveShadow = true;
+  backGroup.add(upperPlank);
+
+  const lowerPlank = new THREE.Mesh(plankGeoLower, woodMat);
+  lowerPlank.position.set(0, -0.085, 0);
+  lowerPlank.castShadow = true;
+  lowerPlank.receiveShadow = true;
+  backGroup.add(lowerPlank);
+
+  // Outer left & right steel backrest uprights (cleanly framing ends)
+  for (const pz of [-width / 2 + 0.018, width / 2 - 0.018]) {
+    const endPost = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.44, 0.03), mat.pewMetal);
+    endPost.position.set(0.004, -0.02, pz);
+    endPost.castShadow = true;
+    backGroup.add(endPost);
+  }
+
+  pew.add(backGroup);
+
+  // 3. Three tubular steel leg frames (left end, center, right end)
+  const legZs = [-width / 2 + 0.06, 0, width / 2 - 0.06];
+  for (const lz of legZs) {
+    // Front leg (-X side)
+    const frontLeg = new THREE.Mesh(
+      new THREE.BoxGeometry(legProfile, seatHeight, legProfile),
+      mat.pewMetal
+    );
+    frontLeg.position.set(-seatDepth / 2 + 0.04, seatHeight / 2, lz);
+    frontLeg.castShadow = true;
+    pew.add(frontLeg);
+
+    // Rear leg (+X side, slightly splayed back)
+    const rearLeg = new THREE.Mesh(
+      new THREE.BoxGeometry(legProfile, seatHeight + 0.02, legProfile),
+      mat.pewMetal
+    );
+    rearLeg.position.set(seatDepth / 2 - 0.02, seatHeight / 2, lz);
+    rearLeg.rotation.z = -0.08;
+    rearLeg.castShadow = true;
+    pew.add(rearLeg);
+
+    // Under-seat rail connecting front & rear legs
+    const topRail = new THREE.Mesh(
+      new THREE.BoxGeometry(seatDepth - 0.02, legProfile, legProfile),
+      mat.pewMetal
+    );
+    topRail.position.set(0.01, seatHeight - 0.038, lz);
+    pew.add(topRail);
+
+    // Lower side stretcher bar
+    const lowRail = new THREE.Mesh(
+      new THREE.BoxGeometry(seatDepth - 0.02, 0.022, 0.022),
+      mat.pewMetal
+    );
+    lowRail.position.set(0.01, 0.14, lz);
+    pew.add(lowRail);
+  }
+
+  // Long horizontal tie-bar connecting all 3 leg frames near the floor
+  const longStretcher = new THREE.Mesh(
+    new THREE.BoxGeometry(0.024, 0.024, width - 0.12),
+    mat.pewMetal
+  );
+  longStretcher.position.set(0.04, 0.14, 0);
+  pew.add(longStretcher);
+
+  return pew;
+}
+
+function buildSeatingPews(root, mat) {
+  const pewsGroup = new THREE.Group();
+  pewsGroup.name = 'SeatingPews';
+  root.add(pewsGroup);
+
+  // Two columns (left +Z, right -Z) x 7 rows = 14 pews matching the reference image
+  const rows = 7;
+  const firstRowX = -1.42;
+  const rowSpacing = 0.96;
+  const columnZs = [1.58, -1.58]; // ~0.88m center aisle, ~0.53m side margins
+
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    const x = firstRowX + r * rowSpacing;
+    for (let c = 0; c < columnZs.length; c++) {
+      const pew = createSinglePew(mat, idx++);
+      pew.position.set(x, 0.002, columnZs[c]);
+      pewsGroup.add(pew);
+    }
+  }
+}
+
+function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowParts) {
+  // Subtle ambient hemisphere fill so dark charcoal plaster & green carpet stay rich, never pure crushed black
+  const hemiLight = new THREE.HemisphereLight(0xdce6e0, 0x1e2620, 0.42);
+  scene.add(hemiLight);
+
+  // Studio key directional light from upper front-left illuminating the pale birch cutaway shell & plinth
+  const studioKey = new THREE.DirectionalLight(0xfff4e6, 1.35);
+  studioKey.position.set(9.5, 11.5, 10.5);
+  studioKey.castShadow = true;
+  studioKey.shadow.mapSize.set(2048, 2048);
+  studioKey.shadow.camera.near = 2;
+  studioKey.shadow.camera.far = 34;
+  studioKey.shadow.camera.left = -9.5;
+  studioKey.shadow.camera.right = 9.5;
+  studioKey.shadow.camera.top = 9.5;
+  studioKey.shadow.camera.bottom = -9.5;
+  studioKey.shadow.bias = -0.0004;
+  studioKey.shadow.normalBias = 0.025;
+  scene.add(studioKey);
+
+  // Subtle cool rim directional light from rear-right to separate the outer birch edges from the dark backdrop
+  const studioRim = new THREE.DirectionalLight(0xcbd8e4, 0.36);
+  studioRim.position.set(-8.0, 6.5, -9.0);
+  scene.add(studioRim);
+
+  // Two real SpotLights emitted from the two truss softboxes onto the curved stage & monitors
+  const softboxLights = [];
+  const stageTargets = [
+    new THREE.Vector3(-4.15, 0.4, 1.05),
+    new THREE.Vector3(-4.15, 0.4, -0.55),
+  ];
+
+  softboxParts.lampPositions.forEach((pos, idx) => {
+    const spot = new THREE.SpotLight(0xfff1dc, 26, 12, Math.PI / 3.1, 0.65, 1.45);
+    spot.position.copy(pos);
+    spot.target.position.copy(stageTargets[idx]);
+    spot.castShadow = true;
+    spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.bias = -0.0006;
+    spot.shadow.normalBias = 0.02;
+    root.add(spot);
+    root.add(spot.target);
+    softboxLights.push(spot);
+  });
+
+  // Overhead ceiling LED area/point lights illuminating the wooden pew backrests & green floor
+  const ceilingLights = [];
+  const ceilingLightCoords = [
+    { x: -1.4, y: HALL.height - 0.22, z: 0.6, intensity: 11.5 },
+    { x: 0.7, y: HALL.height - 0.22, z: 0.15, intensity: 13.5 },
+    { x: 3.1, y: HALL.height - 0.22, z: -0.1, intensity: 12.0 },
+    { x: 1.5, y: HALL.height - 0.25, z: 1.85, intensity: 7.5 },
+  ];
+
+  for (const cl of ceilingLightCoords) {
+    const pt = new THREE.PointLight(0xf6f8fc, cl.intensity, 13.5, 1.6);
+    pt.position.set(cl.x, cl.y, cl.z);
+    pt.userData.baseIntensity = cl.intensity;
+    root.add(pt);
+    ceilingLights.push(pt);
+  }
+
+  // Subtle warm-neutral grazing light dedicated to the architectural cross on the dark back wall
+  const crossLight = new THREE.PointLight(0xdce8e0, 2.8, 3.6, 1.8);
+  crossLight.position.set(
+    crossGlowParts.crossPosition.x + 0.35,
+    crossGlowParts.crossPosition.y + 0.15,
+    crossGlowParts.crossPosition.z
+  );
+  root.add(crossLight);
+
+  return {
+    hemiLight,
+    studioKey,
+    studioRim,
+    softboxLights,
+    ceilingLights,
+    crossLight,
+  };
+}

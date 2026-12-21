@@ -1,0 +1,15 @@
+{
+  "name": "worship-hall-3d-diorama",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive 3D architectural cutaway model of a modern hall",
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/main.js --outfile=public/bundle.js --target=browser --minify",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "three": "^0.172.0"
+  }
+}

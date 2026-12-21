@@ -1,0 +1,375 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildWorshipHallScene } from './scene.js';
+
+const CAMERA_PRESETS = {
+  // Matches the exact 3/4 architectural studio cutaway angle of the reference photo
+  // Eye height below flat ceiling (3.55m) reveals underside ceiling LEDs and frames full plinth uncropped
+  hero: {
+    pos: new THREE.Vector3(12.2, 3.05, 11.9),
+    target: new THREE.Vector3(-0.2, 1.38, -0.25),
+  },
+  stage: {
+    pos: new THREE.Vector3(2.35, 1.92, 2.75),
+    target: new THREE.Vector3(-4.15, 1.55, 0.3),
+  },
+  audience: {
+    pos: new THREE.Vector3(4.4, 1.52, 0.35),
+    target: new THREE.Vector3(-4.2, 1.55, 0.2),
+  },
+  truss: {
+    pos: new THREE.Vector3(2.3, 2.45, 3.4),
+    target: new THREE.Vector3(-2.6, 2.55, 0.25),
+  },
+  top: {
+    pos: new THREE.Vector3(1.5, 13.0, 5.4),
+    target: new THREE.Vector3(-0.3, 0.5, 0.0),
+  },
+  rear: {
+    pos: new THREE.Vector3(11.4, 3.4, -6.2),
+    target: new THREE.Vector3(-0.6, 1.2, 0.1),
+  },
+};
+
+const LIGHTING_MOODS = {
+  studio: {
+    exposure: 1.08,
+    envIntensity: 0.34,
+    hemi: 0.44,
+    studioKey: 1.38,
+    studioRim: 0.38,
+    softboxMult: 1.0,
+    ceilingMult: 1.0,
+    crossMult: 1.0,
+  },
+  worship: {
+    exposure: 0.98,
+    envIntensity: 0.18,
+    hemi: 0.2,
+    studioKey: 0.58,
+    studioRim: 0.24,
+    softboxMult: 1.45,
+    ceilingMult: 0.28,
+    crossMult: 1.8,
+  },
+  inspect: {
+    exposure: 1.28,
+    envIntensity: 0.62,
+    hemi: 0.82,
+    studioKey: 1.95,
+    studioRim: 0.72,
+    softboxMult: 1.15,
+    ceilingMult: 1.35,
+    crossMult: 1.1,
+  },
+};
+
+function showError(message) {
+  const banner = document.getElementById('error-banner');
+  const overlay = document.getElementById('loading-overlay');
+  if (overlay) overlay.classList.add('is-hidden');
+  if (banner) {
+    banner.textContent = message;
+    banner.classList.remove('hidden');
+  }
+}
+
+function init() {
+  const canvas = document.getElementById('scene-canvas');
+  if (!canvas) {
+    showError('Не удалось найти элемент canvas для отображения 3D-сцены.');
+    return;
+  }
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false,
+      preserveDrawingBuffer: false,
+    });
+  } catch (err) {
+    showError(`Ваш браузер не поддерживает WebGL: ${err?.message || err}`);
+    return;
+  }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = LIGHTING_MOODS.studio.exposure;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Geometry is static: compute crisp shadow maps once and on lighting updates only
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0c0d);
+  scene.fog = new THREE.FogExp2(0x0b0c0d, 0.022);
+
+  // Studio PMREM reflection environment for realistic metallic truss, TV, and varnished wood speculars
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  scene.environmentIntensity = LIGHTING_MOODS.studio.envIntensity;
+  pmremGenerator.dispose();
+
+  const camera = new THREE.PerspectiveCamera(
+    33,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    120
+  );
+  camera.position.copy(CAMERA_PRESETS.hero.pos);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.copy(CAMERA_PRESETS.hero.target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.rotateSpeed = 0.72;
+  controls.zoomSpeed = 0.85;
+  controls.panSpeed = 0.7;
+  controls.minDistance = 2.4;
+  controls.maxDistance = 28;
+  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.autoRotate = false;
+  controls.autoRotateSpeed = 0.55;
+  controls.update();
+
+  // Build the architectural 3D diorama
+  const hall = buildWorshipHallScene(scene);
+
+  // State
+  let currentMood = 'studio';
+  let ceilingEnabled = true;
+  let softboxesEnabled = true;
+  let crossGlowEnabled = true;
+  let anim = null;
+  let rafId = null;
+  let isPointerInteracting = false;
+  let pendingRenderFrames = 0;
+
+  const prevCamPos = new THREE.Vector3();
+  const prevTarget = new THREE.Vector3();
+
+  function requestRender(frames = 2) {
+    pendingRenderFrames = Math.max(pendingRenderFrames, frames);
+    if (rafId === null) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function flyToPreset(presetKey) {
+    const preset = CAMERA_PRESETS[presetKey];
+    if (!preset) return;
+    anim = {
+      startTime: performance.now(),
+      duration: 750,
+      fromPos: camera.position.clone(),
+      toPos: preset.pos.clone(),
+      fromTarget: controls.target.clone(),
+      toTarget: preset.target.clone(),
+    };
+    requestRender(4);
+  }
+
+  function applyLighting() {
+    const cfg = LIGHTING_MOODS[currentMood] || LIGHTING_MOODS.studio;
+    renderer.toneMappingExposure = cfg.exposure;
+    scene.environmentIntensity = cfg.envIntensity;
+
+    hall.lights.hemiLight.intensity = cfg.hemi;
+    hall.lights.studioKey.intensity = cfg.studioKey;
+    hall.lights.studioRim.intensity = cfg.studioRim;
+
+    // Softboxes
+    hall.lights.softboxLights.forEach((spot) => {
+      spot.intensity = softboxesEnabled ? 26 * cfg.softboxMult : 0;
+    });
+    hall.materials.softboxDiffuser.emissiveIntensity = softboxesEnabled
+      ? 2.2 * cfg.softboxMult
+      : 0.04;
+
+    // Ceiling LEDs
+    hall.lights.ceilingLights.forEach((pt) => {
+      pt.intensity = ceilingEnabled ? pt.userData.baseIntensity * cfg.ceilingMult : 0;
+    });
+    hall.materials.ledTube.emissiveIntensity = ceilingEnabled
+      ? 3.4 * Math.max(0.45, cfg.ceilingMult)
+      : 0.06;
+
+    // Cross accent glow
+    hall.lights.crossLight.intensity = crossGlowEnabled ? 2.8 * cfg.crossMult : 0;
+    hall.materials.crossGlow.emissiveIntensity = crossGlowEnabled ? 0.9 * cfg.crossMult : 0.0;
+
+    renderer.shadowMap.needsUpdate = true;
+    requestRender(2);
+  }
+
+  applyLighting();
+
+  controls.addEventListener('start', () => {
+    anim = null;
+    isPointerInteracting = true;
+    requestRender(4);
+  });
+
+  controls.addEventListener('end', () => {
+    isPointerInteracting = false;
+    requestRender(10);
+  });
+
+  controls.addEventListener('change', () => {
+    requestRender(2);
+  });
+
+  // UI Bindings
+  const presetBtns = document.querySelectorAll('[data-camera]');
+  presetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-camera');
+      presetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      flyToPreset(key);
+    });
+  });
+
+  const moodBtns = document.querySelectorAll('[data-mood]');
+  moodBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentMood = btn.getAttribute('data-mood') || 'studio';
+      moodBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      applyLighting();
+    });
+  });
+
+  const toggleCeiling = document.getElementById('toggle-ceiling');
+  if (toggleCeiling) {
+    toggleCeiling.addEventListener('change', (e) => {
+      ceilingEnabled = e.target.checked;
+      applyLighting();
+    });
+  }
+
+  const toggleSoftboxes = document.getElementById('toggle-softboxes');
+  if (toggleSoftboxes) {
+    toggleSoftboxes.addEventListener('change', (e) => {
+      softboxesEnabled = e.target.checked;
+      applyLighting();
+    });
+  }
+
+  const toggleCrossGlow = document.getElementById('toggle-cross-glow');
+  if (toggleCrossGlow) {
+    toggleCrossGlow.addEventListener('change', (e) => {
+      crossGlowEnabled = e.target.checked;
+      applyLighting();
+    });
+  }
+
+  const toggleAutoRotate = document.getElementById('toggle-autorotate');
+  if (toggleAutoRotate) {
+    toggleAutoRotate.addEventListener('change', (e) => {
+      controls.autoRotate = e.target.checked;
+      if (controls.autoRotate) requestRender(2);
+    });
+  }
+
+  const btnReset = document.getElementById('btn-reset');
+  if (btnReset) {
+    btnReset.addEventListener('click', () => {
+      presetBtns.forEach((b) =>
+        b.classList.toggle('active', b.getAttribute('data-camera') === 'hero')
+      );
+      flyToPreset('hero');
+    });
+  }
+
+  const btnTogglePanel = document.getElementById('btn-toggle-panel');
+  const controlPanel = document.getElementById('control-panel');
+  if (btnTogglePanel && controlPanel) {
+    btnTogglePanel.addEventListener('click', () => {
+      const collapsed = controlPanel.classList.toggle('is-collapsed');
+      btnTogglePanel.setAttribute('aria-expanded', String(!collapsed));
+    });
+  }
+
+  // Handle WebGL context loss gracefully
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    showError('Контекст WebGL был потерян. Попробуйте обновить страницу.');
+  });
+
+  // Resize handler
+  function onResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    requestRender(2);
+  }
+  window.addEventListener('resize', onResize);
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  let firstFrameRendered = false;
+
+  function tick(now) {
+    rafId = null;
+
+    if (anim) {
+      const progress = Math.min(1, (now - anim.startTime) / anim.duration);
+      const k = easeOutCubic(progress);
+      camera.position.lerpVectors(anim.fromPos, anim.toPos, k);
+      controls.target.lerpVectors(anim.fromTarget, anim.toTarget, k);
+      if (progress >= 1) {
+        anim = null;
+      }
+    }
+
+    prevCamPos.copy(camera.position);
+    prevTarget.copy(controls.target);
+
+    controls.update();
+    renderer.render(scene, camera);
+
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      const overlay = document.getElementById('loading-overlay');
+      if (overlay) {
+        overlay.classList.add('is-hidden');
+      }
+    }
+
+    const moved =
+      prevCamPos.distanceToSquared(camera.position) > 1e-7 ||
+      prevTarget.distanceToSquared(controls.target) > 1e-7;
+
+    if (pendingRenderFrames > 0) {
+      pendingRenderFrames -= 1;
+    }
+
+    if (anim || controls.autoRotate || isPointerInteracting || moved || pendingRenderFrames > 0) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  // Initial render
+  requestRender(2);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
