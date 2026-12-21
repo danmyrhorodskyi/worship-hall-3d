@@ -152,6 +152,12 @@ export function buildWorshipHallScene(scene) {
       metalness: 0.05,
       side: THREE.DoubleSide,
     }),
+    softboxPlain: new THREE.MeshStandardMaterial({
+      color: 0x141618,
+      roughness: 0.84,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    }),
     softboxDiffuser: new THREE.MeshStandardMaterial({
       color: 0xfff8ee,
       emissive: 0xfff0d8,
@@ -646,14 +652,14 @@ function buildStageBackFeatures(root, mat) {
   }
 
   // Left heavy drapery behind stage (ends cleanly clear of the cross)
-  addCurtainSection(2.05, 3.22, HALL.height - 0.04);
+  addCurtainSection(2.12, 3.22, HALL.height - 0.04);
   // Right flank curtain behind stage
   addCurtainSection(-3.2, -1.78, HALL.eaveHeight + 0.55);
   root.add(curtainGroup);
 
-  // 2. Architectural Wall-Mounted Cross (positioned cleanly clear of curtain, PA speaker, and TV)
+  // 2. Architectural Wall-Mounted Cross (on back stage wall, cleanly below left PA speaker and left of ceiling TV)
   const crossGroup = new THREE.Group();
-  crossGroup.position.set(backX + 0.095, 2.02, 1.38);
+  crossGroup.position.set(backX + 0.095, 1.98, 1.52);
 
   const vertBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.26, 0.064), mat.crossMetal);
   vertBar.castShadow = true;
@@ -675,23 +681,87 @@ function buildStageBackFeatures(root, mat) {
 
   root.add(crossGroup);
 
-  // 3. Wall-Mounted Flat-Screen TV / Display (to the right of the cross)
+  // 3. Ceiling-Suspended Flat-Screen TV on a vertical steel drop pole between the two ceiling PA speakers
+  const tvX = -4.25;
+  const tvZ = 0.32;
+  const tvY = 2.42;
   const tvGroup = new THREE.Group();
-  tvGroup.position.set(backX + 0.14, 2.15, -0.15);
+  tvGroup.name = 'CeilingSuspendedTV';
+  tvGroup.position.set(tvX, tvY, tvZ);
 
-  const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.82, 1.42), mat.tvBezel);
+  // Ceiling flange plate bolted to the flat ceiling (y = HALL.height)
+  const ceilingOffsetY = HALL.height - tvY;
+  const ceilingPlate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.024, 0.24), mat.darkMetal);
+  ceilingPlate.position.set(-0.08, ceilingOffsetY - 0.014, 0);
+  tvGroup.add(ceilingPlate);
+
+  // Four corner anchor bolts on ceiling plate
+  const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.018, 8);
+  for (const bx of [-0.08, 0.08]) {
+    for (const bz of [-0.08, 0.08]) {
+      const bolt = new THREE.Mesh(boltGeo, mat.aluminum);
+      bolt.position.set(-0.08 + bx, ceilingOffsetY - 0.026, bz);
+      tvGroup.add(bolt);
+    }
+  }
+
+  // Telescoping vertical steel ceiling drop pipe (outer upper tube + inner lower tube + locking collar)
+  const upperPipeLen = ceilingOffsetY * 0.55;
+  const lowerPipeLen = ceilingOffsetY - upperPipeLen + 0.04;
+  const upperPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.026, 0.026, upperPipeLen, 14),
+    mat.darkMetal
+  );
+  upperPipe.position.set(-0.08, ceilingOffsetY - upperPipeLen / 2, 0);
+  upperPipe.castShadow = true;
+  tvGroup.add(upperPipe);
+
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.034, 0.034, 0.05, 14),
+    mat.aluminum
+  );
+  collar.position.set(-0.08, ceilingOffsetY - upperPipeLen, 0);
+  tvGroup.add(collar);
+
+  const lowerPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, lowerPipeLen, 14),
+    mat.darkMetal
+  );
+  lowerPipe.position.set(-0.08, lowerPipeLen / 2 - 0.02, 0);
+  lowerPipe.castShadow = true;
+  tvGroup.add(lowerPipe);
+
+  // Tilted TV head assembly + VESA bracket
+  const tvTiltGroup = new THREE.Group();
+  // Slight downward tilt toward the seating area (+X)
+  tvTiltGroup.rotation.z = -0.09;
+  tvGroup.add(tvTiltGroup);
+
+  // VESA rear mount hub & horizontal/vertical mounting rails
+  const vesaHub = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.14), mat.darkMetal);
+  vesaHub.position.set(-0.055, 0, 0);
+  tvTiltGroup.add(vesaHub);
+
+  const vesaBar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.06, 0.58), mat.darkMetal);
+  vesaBar.position.set(-0.035, 0, 0);
+  tvTiltGroup.add(vesaBar);
+
+  for (const rz of [-0.24, 0.24]) {
+    const vesaRail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.42, 0.035), mat.darkMetal);
+    vesaRail.position.set(-0.025, 0, rz);
+    tvTiltGroup.add(vesaRail);
+  }
+
+  // Flat-screen TV chassis & glossy display face
+  const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.78, 1.36), mat.tvBezel);
   tvFrame.castShadow = true;
-  tvGroup.add(tvFrame);
+  tvFrame.receiveShadow = true;
+  tvTiltGroup.add(tvFrame);
 
-  const tvPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.76), mat.tvScreen);
+  const tvPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.31, 0.73), mat.tvScreen);
   tvPanel.rotation.y = Math.PI / 2;
-  tvPanel.position.set(0.03, 0, 0);
-  tvGroup.add(tvPanel);
-
-  // Wall mount arm
-  const mountArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.36), mat.darkMetal);
-  mountArm.position.set(-0.07, 0, 0);
-  tvGroup.add(mountArm);
+  tvPanel.position.set(0.026, 0, 0);
+  tvTiltGroup.add(tvPanel);
 
   root.add(tvGroup);
 
@@ -701,21 +771,111 @@ function buildStageBackFeatures(root, mat) {
   };
 }
 
+/**
+ * Builds a realistic cast-aluminum Half-Coupler O-Clamp with hinged jaw, wing-nut bolt,
+ * and downward 5/8" (16mm) Baby Pin spigot clamped directly around a horizontal truss chord.
+ */
+function createTrussHalfCouplerClamp(mat, chordRadius = 0.018) {
+  const clamp = new THREE.Group();
+  clamp.name = 'HalfCouplerClamp';
+
+  // Main wrap-around machined aluminum O-collar hugging the Z-axis truss tube
+  const collarOuterR = chordRadius + 0.017;
+  const collarWidth = 0.046;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(chordRadius + 0.009, 0.011, 10, 22),
+    mat.aluminum
+  );
+  // Torus defaults in XY plane (hole along Z), which matches our Z-axis truss chord!
+  ring.scale.set(1, 1, 1.85);
+  ring.castShadow = true;
+  clamp.add(ring);
+
+  // Side hinge knuckle (-X side)
+  const hingeEar = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.024, collarWidth), mat.aluminum);
+  hingeEar.position.set(-collarOuterR - 0.004, 0, 0);
+  clamp.add(hingeEar);
+
+  const hingePin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0055, 0.0055, collarWidth + 0.01, 8),
+    mat.darkMetal
+  );
+  hingePin.rotation.x = Math.PI / 2;
+  hingePin.position.set(-collarOuterR - 0.008, 0, 0);
+  clamp.add(hingePin);
+
+  // Opposite locking jaw ears (+X side) + threaded swing bolt + large ergonomic wing-nut / T-handle
+  const lockEar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, collarWidth * 0.85), mat.aluminum);
+  lockEar.position.set(collarOuterR + 0.006, 0.004, 0);
+  clamp.add(lockEar);
+
+  const swingBolt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0055, 0.0055, 0.075, 8),
+    mat.aluminum
+  );
+  swingBolt.rotation.z = Math.PI / 2;
+  swingBolt.position.set(collarOuterR + 0.026, 0.006, 0);
+  clamp.add(swingBolt);
+
+  // Large black ergonomic wing-nut / T-knob for hand-tightening on truss
+  const knobHub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.013, 0.013, 0.02, 12),
+    mat.darkMetal
+  );
+  knobHub.rotation.z = Math.PI / 2;
+  knobHub.position.set(collarOuterR + 0.056, 0.006, 0);
+  clamp.add(knobHub);
+
+  const wingBar = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.068, 0.018), mat.darkMetal);
+  wingBar.position.set(collarOuterR + 0.062, 0.006, 0);
+  wingBar.rotation.x = 0.35;
+  clamp.add(wingBar);
+
+  // Lower cast boss + M12 lock nut underneath the collar
+  const boss = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.026, 0.042), mat.aluminum);
+  boss.position.set(0, -collarOuterR - 0.004, 0);
+  clamp.add(boss);
+
+  // Standard 5/8" (16mm) steel Baby Pin spigot extending straight down from the clamp
+  const babyPinLen = 0.11;
+  const babyPin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0095, 0.0095, babyPinLen, 12),
+    mat.aluminum
+  );
+  babyPin.position.set(0, -collarOuterR - 0.014 - babyPinLen / 2, 0);
+  babyPin.castShadow = true;
+  clamp.add(babyPin);
+
+  // Safety retention groove ring near bottom of baby pin
+  const pinCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.013, 0.013, 0.012, 12),
+    mat.darkMetal
+  );
+  pinCollar.position.set(0, -collarOuterR - 0.022, 0);
+  clamp.add(pinCollar);
+
+  return {
+    group: clamp,
+    pinTipY: -collarOuterR - 0.014 - babyPinLen,
+  };
+}
+
 function buildOverheadTrussAndSoftboxes(root, mat) {
   const trussGroup = new THREE.Group();
   trussGroup.name = 'LightingTruss';
   root.add(trussGroup);
 
-  const trussX = -2.22;
+  const trussX = -2.18;
   const trussY = 2.94;
-  const trussZStart = -1.58;
-  const trussZEnd = 2.22;
+  const trussZStart = -1.92;
+  const trussZEnd = 2.18;
   const trussLen = trussZEnd - trussZStart;
   const trussMidZ = (trussZStart + trussZEnd) / 2;
   const halfBox = 0.125;
+  const chordRadius = 0.018;
 
   // 4 main horizontal brushed-aluminum chords running along Z
-  const chordGeo = new THREE.CylinderGeometry(0.018, 0.018, trussLen, 10);
+  const chordGeo = new THREE.CylinderGeometry(chordRadius, chordRadius, trussLen, 10);
   chordGeo.rotateX(Math.PI / 2);
 
   const corners = [
@@ -744,7 +904,7 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   }
 
   // Zigzag diagonal lacing on all 4 sides + end frames
-  const bays = 14;
+  const bays = 15;
   const bayLen = trussLen / bays;
   for (let i = 0; i <= bays; i++) {
     const z0 = trussZStart + i * bayLen;
@@ -782,7 +942,7 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   }
 
   // Ceiling suspension hangers & steel clamps holding the truss to the roof
-  const hangerZs = [-1.25, 0.35, 1.95];
+  const hangerZs = [-1.58, 0.15, 1.88];
   for (const hz of hangerZs) {
     const rodLen = HALL.height - (trussY + halfBox);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, rodLen, 8), mat.darkMetal);
@@ -794,129 +954,234 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
     trussGroup.add(ceilPlate);
   }
 
-  // Helper: exact tapered rectangular softbox hood frustum (wide horizontally along Z, sleek vertically along Y)
-  function createRectangularFrustumGeo(backW, backH, frontW, frontH, depth) {
+  // Helper: exact tapered rectangular softbox hood frustum
+  // Local convention: +Z = forward (wide diffuser mouth pointing at target), -Z = rear (lamp mount)
+  // Group 0 = top/left/right plain fabric; Group 1 = bottom baffle with upright unmirrored branding
+  function createRectangularFrustumGeoForwardZ(backW, backH, frontW, frontH, depth) {
     const hwB = backW / 2;
     const hhB = backH / 2;
     const hwF = frontW / 2;
     const hhF = frontH / 2;
-    const xB = depth / 2;
-    const xF = -depth / 2;
+    const zB = -depth / 2;
+    const zF = depth / 2;
 
-    // 4 trapezoid side panels (top, bottom, left, right)
     const positions = [];
     const uvs = [];
 
-    function pushQuad(a, b, c, d) {
+    function pushQuad(a, b, c, d, flipU = false) {
       positions.push(...a, ...b, ...c, ...a, ...c, ...d);
-      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      if (flipU) {
+        uvs.push(1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1);
+      } else {
+        uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      }
     }
 
-    const bTL = [xB, hhB, hwB];
-    const bTR = [xB, hhB, -hwB];
-    const bBR = [xB, -hhB, -hwB];
-    const bBL = [xB, -hhB, hwB];
+    const bTL = [-hwB, hhB, zB];
+    const bTR = [hwB, hhB, zB];
+    const bBR = [hwB, -hhB, zB];
+    const bBL = [-hwB, -hhB, zB];
 
-    const fTL = [xF, hhF, hwF];
-    const fTR = [xF, hhF, -hwF];
-    const fBR = [xF, -hhF, -hwF];
-    const fBL = [xF, -hhF, hwF];
+    const fTL = [-hwF, hhF, zF];
+    const fTR = [hwF, hhF, zF];
+    const fBR = [hwF, -hhF, zF];
+    const fBL = [-hwF, -hhF, zF];
 
-    // Top panel
-    pushQuad(fTL, fTR, bTR, bTL);
-    // Bottom panel (branded panel visible from below/front!)
-    pushQuad(bBL, bBR, fBR, fBL);
-    // Left (+Z) panel
-    pushQuad(bTL, bBL, fBL, fTL);
-    // Right (-Z) panel
-    pushQuad(fTR, fBR, bBR, bTR);
+    // Group 0: plain black ripstop panels (18 vertices)
+    pushQuad(bTL, bTR, fTR, fTL); // Top
+    pushQuad(bBL, bTL, fTL, fBL); // Left
+    pushQuad(bTR, bBR, fBR, fTR); // Right
+
+    // Group 1: bottom branded panel (6 vertices), UVs oriented upright & unmirrored when viewed from audience/below
+    pushQuad(fBR, fBL, bBL, bBR, false);
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.addGroup(0, 18, 0);
+    geo.addGroup(18, 6, 1);
     geo.computeVertexNormals();
     return geo;
   }
 
-  const sharedHoodGeo = createRectangularFrustumGeo(0.24, 0.22, 0.94, 0.48, 0.44);
+  const sharedHoodGeo = createRectangularFrustumGeoForwardZ(0.24, 0.22, 0.94, 0.48, 0.44);
+  const sharedHoodMaterials = [mat.softboxPlain, mat.softboxHood];
 
-  // Two Studio Softboxes suspended below the truss, angled toward the stage
+  // Target: exact horizontal & vertical center of the stage (mid-depth X = -4.05, mid-height Y = 1.32, center Z = 0.0)
+  const stageAimCenter = new THREE.Vector3(-4.05, 1.32, 0.0);
+
   const diffuserMeshes = [];
   const lampPositions = [];
 
-  function createSoftbox(zPos) {
-    const sb = new THREE.Group();
-    sb.position.set(trussX + 0.04, trussY - halfBox - 0.04, zPos);
+  /**
+   * Mounts a Bowens LED monolight + rectangular softbox onto the lower aluminum chord
+   * using a Half-Coupler O-Clamp + 5/8" Baby Pin + swivel stand-receiver + tilt U-yoke + safety cable.
+   * Both fixtures sit on opposite ends (left & right sides) of the truss and converge horizontally
+   * and vertically onto `stageAimCenter`.
+   */
+  function createClampedSoftbox(zPos, chordSideX = 1) {
+    const chordWorldX = trussX + chordSideX * halfBox;
+    const chordWorldY = trussY - halfBox;
 
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), mat.darkMetal);
-    clamp.position.y = -0.02;
-    sb.add(clamp);
+    // 1. Clamp anchor directly on the lower round aluminum chord tube
+    const mountAnchor = new THREE.Group();
+    mountAnchor.position.set(chordWorldX, chordWorldY, zPos);
+    trussGroup.add(mountAnchor);
 
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, -0.24, 0);
-    // Tilt down toward stage (-X)
-    headPivot.rotation.z = -0.46;
-    sb.add(headPivot);
+    const { group: clampGroup, pinTipY } = createTrussHalfCouplerClamp(mat, chordRadius);
+    // Orient wing-nut outward so it is clearly visible and unobstructed
+    if (chordSideX < 0) {
+      clampGroup.rotation.y = Math.PI;
+    }
+    mountAnchor.add(clampGroup);
 
-    // Cylindrical studio lamp body at rear (+X) of softbox
-    const lampBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.118, 0.26, 18),
+    // 2. Swivel receiver & U-yoke assembly sliding onto the vertical 5/8" baby pin
+    // Compute exact horizontal yaw toward stageAimCenter
+    const pivotWorldY = chordWorldY + pinTipY - 0.16;
+    const pivotWorldPos = new THREE.Vector3(chordWorldX, pivotWorldY, zPos);
+    const toTarget = new THREE.Vector3().subVectors(stageAimCenter, pivotWorldPos);
+    const horizDist = Math.hypot(toTarget.x, toTarget.z);
+    const yawAngle = Math.atan2(toTarget.x, toTarget.z); // local +Z points along (sin(yaw), 0, cos(yaw))
+    const pitchAngle = Math.atan2(-toTarget.y, horizDist); // positive rotates +Z downward toward stage
+
+    const swivelGroup = new THREE.Group();
+    swivelGroup.position.set(0, pinTipY, 0);
+    swivelGroup.rotation.y = yawAngle;
+    mountAnchor.add(swivelGroup);
+
+    // Cylindrical 5/8" baby-pin receiver cup + side T-handle locking screw
+    const receiverCup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.019, 0.022, 0.072, 14),
       mat.darkMetal
     );
-    lampBody.rotation.z = Math.PI / 2;
-    lampBody.position.set(0.26, 0, 0);
+    receiverCup.position.set(0, 0.018, 0);
+    swivelGroup.add(receiverCup);
+
+    const receiverLock = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.005, 0.005, 0.045, 8),
+      mat.aluminum
+    );
+    receiverLock.rotation.z = Math.PI / 2;
+    receiverLock.position.set(0.024, 0.022, 0);
+    swivelGroup.add(receiverLock);
+
+    const receiverKnob = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.036, 0.014),
+      mat.darkMetal
+    );
+    receiverKnob.position.set(0.046, 0.022, 0);
+    swivelGroup.add(receiverKnob);
+
+    // Heavy-duty U-yoke spanning around the cylindrical LED monolight
+    const yokeCrown = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.034), mat.darkMetal);
+    yokeCrown.position.set(0, -0.022, 0);
+    yokeCrown.castShadow = true;
+    swivelGroup.add(yokeCrown);
+
+    for (const s of [-1, 1]) {
+      const yokeArm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.165, 0.034), mat.darkMetal);
+      yokeArm.position.set(s * 0.145, -0.095, 0);
+      yokeArm.castShadow = true;
+      swivelGroup.add(yokeArm);
+
+      // Side ratchet tilt-lock knob on the yoke arm
+      const tiltDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.024, 0.024, 0.02, 14),
+        mat.aluminum
+      );
+      tiltDisc.rotation.z = Math.PI / 2;
+      tiltDisc.position.set(s * 0.164, -0.16, 0);
+      swivelGroup.add(tiltDisc);
+
+      if (s === 1) {
+        const tiltHandle = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.068, 0.018), mat.darkMetal);
+        tiltHandle.position.set(0.18, -0.175, -0.018);
+        tiltHandle.rotation.x = 0.5;
+        swivelGroup.add(tiltHandle);
+      }
+    }
+
+    // 3. Tilted Monolight Body + Bowens Speedring + Rectangular Softbox Hood (local +Z aims at stage center!)
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, -0.16, 0);
+    headPivot.rotation.x = pitchAngle;
+    swivelGroup.add(headPivot);
+
+    // Cylindrical studio LED monolight housing (centered at yoke pivot)
+    const lampBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.118, 0.28, 18),
+      mat.darkMetal
+    );
+    lampBody.rotation.x = Math.PI / 2;
+    lampBody.position.set(0, 0, -0.02);
     lampBody.castShadow = true;
     headPivot.add(lampBody);
 
-    const ring = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.124, 0.124, 0.036, 18),
+    // Brushed aluminum Bowens mount speedring collar (front of monolight)
+    const speedRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.125, 0.125, 0.04, 18),
       mat.aluminum
     );
-    ring.rotation.z = Math.PI / 2;
-    ring.position.set(0.16, 0, 0);
-    headPivot.add(ring);
+    speedRing.rotation.x = Math.PI / 2;
+    speedRing.position.set(0, 0, 0.11);
+    headPivot.add(speedRing);
 
+    // Rear heatsink cap & U-shaped carry handle on back of monolight
     const backCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.1, 0.055, 16),
+      new THREE.CylinderGeometry(0.082, 0.102, 0.055, 16),
       mat.aluminum
     );
-    backCap.rotation.z = Math.PI / 2;
-    backCap.position.set(0.4, 0, 0);
+    backCap.rotation.x = Math.PI / 2;
+    backCap.position.set(0, 0, -0.175);
     headPivot.add(backCap);
 
-    // Yoke arms connecting clamp to lamp body
-    const yokeTop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.024, 0.32), mat.darkMetal);
-    yokeTop.position.set(0.24, 0.22, 0);
-    headPivot.add(yokeTop);
-    for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.24, 0.02), mat.darkMetal);
-      arm.position.set(0.24, 0.11, s * 0.15);
-      headPivot.add(arm);
-    }
+    const rearHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.052, 0.008, 8, 16, Math.PI),
+      mat.darkMetal
+    );
+    rearHandle.position.set(0, 0.095, -0.11);
+    rearHandle.rotation.y = Math.PI / 2;
+    headPivot.add(rearHandle);
 
-    // Tapered rectangular fabric softbox hood (0.94m wide along Z x 0.48m tall along Y)
-    const hood = new THREE.Mesh(sharedHoodGeo, mat.softboxHood);
-    hood.position.set(-0.08, 0, 0);
+    // Tapered rectangular fabric softbox hood extending forward along +Z toward stage center
+    const hood = new THREE.Mesh(sharedHoodGeo, sharedHoodMaterials);
+    hood.position.set(0, 0, 0.34);
     hood.castShadow = true;
     headPivot.add(hood);
 
-    // Glowing white front diffuser neatly recessed INSIDE the hood mouth (-X side)
+    // Glowing white diffuser neatly recessed inside the front mouth (+Z)
     const diffuser = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.43), mat.softboxDiffuser);
-    diffuser.rotation.y = -Math.PI / 2;
-    diffuser.position.set(-0.275, 0, 0);
+    diffuser.position.set(0, 0, 0.545);
     headPivot.add(diffuser);
     diffuserMeshes.push(diffuser);
 
-    trussGroup.add(sb);
-    lampPositions.push(new THREE.Vector3(trussX - 0.15, trussY - 0.42, zPos));
+    // 4. Braided steel safety cable looping from upper truss chord to the monolight yoke
+    const safetyCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-chordSideX * halfBox * 0.2, 2 * halfBox, 0.08),
+      new THREE.Vector3(0.06 * chordSideX, halfBox, 0.11),
+      new THREE.Vector3(0.08 * chordSideX, -0.06, 0.05),
+      new THREE.Vector3(0.0, pinTipY - 0.03, 0.0),
+    ]);
+    const safetyCable = new THREE.Mesh(
+      new THREE.TubeGeometry(safetyCurve, 18, 0.0038, 6, false),
+      mat.aluminum
+    );
+    mountAnchor.add(safetyCable);
+
+    // Record world emitter position slightly in front of the softbox mouth for the real SpotLight
+    const forwardDir = toTarget.clone().normalize();
+    lampPositions.push(pivotWorldPos.clone().addScaledVector(forwardDir, 0.56));
   }
 
-  createSoftbox(1.06);
-  createSoftbox(-0.36);
+  // Place the two clamped monolights symmetrically on opposite ends & sides of the truss
+  // so both converge horizontally & vertically onto the exact center of the stage
+  createClampedSoftbox(1.58, 1); // Left side of truss, front-lower chord
+  createClampedSoftbox(-1.42, -1); // Right side of truss, rear-lower chord (opposite side of truss)
 
   return {
     diffuserMeshes,
     lampPositions,
+    stageAimCenter,
   };
 }
 
@@ -962,24 +1227,28 @@ function buildSuspendedPASpeakers(root, mat) {
     horn.position.set(0.285, 0.04, 0.15);
     sp.add(horn);
 
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 8), mat.darkMetal);
-    rod.position.set(0, 0.37, 0);
+    // Ceiling suspension pipe & top flange bracket
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 10), mat.darkMetal);
+    rod.position.set(0, 0.38, 0);
     sp.add(rod);
+
+    const mountPlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.024, 0.18), mat.darkMetal);
+    mountPlate.position.set(0, 0.56, 0);
+    sp.add(mountPlate);
 
     return sp;
   }
 
-  // Left upper PA speaker
+  // Left & Right ceiling-mounted PA speakers flanking the ceiling-suspended TV (at x = -4.25)
   const leftPA = createPASpeaker();
-  leftPA.position.set(-4.35, 3.04, 1.82);
-  leftPA.rotation.z = -0.22;
+  leftPA.position.set(-4.25, 2.98, 1.84);
+  leftPA.rotation.z = -0.2;
   leftPA.rotation.y = -0.22;
   paGroup.add(leftPA);
 
-  // Right upper PA speaker
   const rightPA = createPASpeaker();
-  rightPA.position.set(-4.25, 3.04, -0.78);
-  rightPA.rotation.z = -0.22;
+  rightPA.position.set(-4.25, 2.98, -1.18);
+  rightPA.rotation.z = -0.2;
   rightPA.rotation.y = 0.22;
   paGroup.add(rightPA);
 }
@@ -1184,17 +1453,14 @@ function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowPart
   studioRim.position.set(-8.0, 6.5, -9.0);
   scene.add(studioRim);
 
-  // Two real SpotLights emitted from the two truss softboxes onto the curved stage & monitors
+  // Two real SpotLights emitted from the two truss softboxes converging on the center of the stage
   const softboxLights = [];
-  const stageTargets = [
-    new THREE.Vector3(-4.15, 0.4, 1.05),
-    new THREE.Vector3(-4.15, 0.4, -0.55),
-  ];
+  const aimTarget = softboxParts.stageAimCenter || new THREE.Vector3(-4.05, 1.0, 0.0);
 
-  softboxParts.lampPositions.forEach((pos, idx) => {
-    const spot = new THREE.SpotLight(0xfff1dc, 26, 12, Math.PI / 3.1, 0.65, 1.45);
+  softboxParts.lampPositions.forEach((pos) => {
+    const spot = new THREE.SpotLight(0xfff1dc, 28, 12, Math.PI / 3.0, 0.65, 1.45);
     spot.position.copy(pos);
-    spot.target.position.copy(stageTargets[idx]);
+    spot.target.position.set(aimTarget.x, 0.65, aimTarget.z);
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
     spot.shadow.bias = -0.0006;

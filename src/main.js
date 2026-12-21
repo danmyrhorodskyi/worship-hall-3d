@@ -19,8 +19,8 @@ const CAMERA_PRESETS = {
     target: new THREE.Vector3(-4.2, 1.55, 0.2),
   },
   truss: {
-    pos: new THREE.Vector3(2.3, 2.45, 3.4),
-    target: new THREE.Vector3(-2.6, 2.55, 0.25),
+    pos: new THREE.Vector3(1.15, 2.75, 2.85),
+    target: new THREE.Vector3(-2.65, 2.68, 0.15),
   },
   top: {
     pos: new THREE.Vector3(1.5, 13.0, 5.4),
