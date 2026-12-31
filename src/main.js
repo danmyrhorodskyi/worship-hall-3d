@@ -7,11 +7,13 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-hall2-dmx-hdri';
+const CACHE_VER = '20261231-hall2-cutaway-ground';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
 };
+const RIG_MIN_FOV = 14;
+const RIG_MAX_FOV = 75;
 
 function getHallIconSvg(iconType) {
   if (iconType === 'auditorium') {
@@ -121,27 +123,43 @@ function rgbToCssHex(r, g, b) {
 }
 
 function createDefaultDmxState(hallDef) {
-  const baseScene = hallDef?.stageScenes?.[0];
-  const baseHouse = hallDef?.houseColorPresets?.[0] || { r: 1.0, g: 0.945, b: 0.863 };
+  const whiteBack =
+    (hallDef?.backPresets || []).find((p) => p.id === 'white') || hallDef?.backPresets?.[0];
+  const warmHouse = hallDef?.houseColorPresets?.[0] || { r: 1.0, g: 0.945, b: 0.863 };
   return {
-    activeScene: baseScene?.id || 'standard',
+    frontPreset: null,
+    backPreset: whiteBack?.id || 'white',
     activeChase: null,
     chaseStartTime: 0,
     chaseFrozen: false,
     chaseFrozenSec: 0,
     frontTarget: 'all',
     backTarget: 'all',
-    frontPars: baseScene ? [...baseScene.frontPars] : [0.85, 0.85, 0.85, 0.85],
-    backLeds: baseScene
-      ? baseScene.backLeds.map((ch) => ({ ...ch }))
+    frontPars: [0.85, 0.85, 0.85, 0.85],
+    backLeds: whiteBack
+      ? whiteBack.leds.map((ch) => ({ ...ch }))
       : Array.from({ length: 6 }, () => ({ dimmer: 1.0, r: 0, g: 0, b: 0, w: 1.0 })),
     house: {
-      dimmer: 0.85,
-      r: baseHouse.r,
-      g: baseHouse.g,
-      b: baseHouse.b,
+      dimmer: 0.0,
+      r: warmHouse.r,
+      g: warmHouse.g,
+      b: warmHouse.b,
     },
   };
+}
+
+function createDefaultSimpleLightState() {
+  return {
+    stageDimmer: 1.0,
+    houseDimmer: 0.0,
+  };
+}
+
+function mapLegacyMoodToKey(rawMood) {
+  if (rawMood === 'worship') return 'stage';
+  if (rawMood === 'inspect') return 'house';
+  if (rawMood === 'studio') return 'both';
+  return null;
 }
 
 function init() {
@@ -294,14 +312,19 @@ function init() {
   const hallMenuList = document.getElementById('hall-menu-list');
   const hallSwitcher = document.getElementById('hall-switcher');
   const presetGrid = document.getElementById('camera-preset-grid');
-  const lightModeBtns = document.querySelectorAll('[data-light-mode]');
   const sectionWindows = document.getElementById('section-windows');
   const envModeBtns = document.querySelectorAll('[data-env-mode]');
+
+  // Hall 2 independent DMX console references
   const sectionDmx = document.getElementById('section-dmx');
   const dmxTabBtns = document.querySelectorAll('[data-dmx-tab]');
   const dmxPanes = document.querySelectorAll('[data-dmx-pane]');
-  const stageScenesGrid = document.getElementById('stage-scenes-grid');
-  const stageChasesGrid = document.getElementById('stage-chases-grid');
+  const dotFront = document.getElementById('dot-front');
+  const dotBack = document.getElementById('dot-back');
+  const dotHouse = document.getElementById('dot-house');
+  const frontPresetsGrid = document.getElementById('front-presets-grid');
+  const backPresetsGrid = document.getElementById('back-presets-grid');
+  const backChasesGrid = document.getElementById('back-chases-grid');
   const frontParSelector = document.getElementById('front-par-selector');
   const backLedSelector = document.getElementById('back-led-selector');
   const sliderFrontDim = document.getElementById('slider-front-dim');
@@ -326,6 +349,17 @@ function init() {
   const valHouseG = document.getElementById('val-house-g');
   const sliderHouseB = document.getElementById('slider-house-b');
   const valHouseB = document.getElementById('val-house-b');
+
+  // Hall 1 independent simple lights references
+  const sectionSimpleLights = document.getElementById('section-simple-lights');
+  const simpleStageBtns = document.querySelectorAll('[data-simple-stage]');
+  const sliderSimpleStage = document.getElementById('slider-simple-stage');
+  const valSimpleStage = document.getElementById('val-simple-stage');
+  const simpleHouseBtns = document.querySelectorAll('[data-simple-house]');
+  const sliderSimpleHouse = document.getElementById('slider-simple-house');
+  const valSimpleHouse = document.getElementById('val-simple-house');
+
+  // LED screen & rig controls
   const sectionLedScreen = document.getElementById('section-led-screen');
   const screenPowerBtns = document.querySelectorAll('[data-screen-power]');
   const screenControls = document.getElementById('screen-controls');
@@ -341,7 +375,7 @@ function init() {
   const rigFovVal = document.getElementById('rig-fov-val');
   const btnRigReset = document.getElementById('btn-rig-reset');
   const rigActionBtns = document.querySelectorAll('[data-rig-action]');
-  const controlsHint = document.getElementById('controls-hint');
+  const hudFooter = document.getElementById('hud-footer');
   const animStatusPill = document.getElementById('anim-status-pill');
   const animStatusText = document.getElementById('anim-status-text');
   const btnReset = document.getElementById('btn-reset');
@@ -353,9 +387,9 @@ function init() {
   let activeHall = null;
   let currentPresetKey = 'hero';
   let viewportMode = 'orbit'; // 'orbit' on 3D-модель, 'camera' on Камера 1..N
-  let currentLightMode = 'stage';
   let currentEnvMode = 'day_open';
   let dmxState = createDefaultDmxState(null);
+  let simpleLightState = createDefaultSimpleLightState();
   let screenEnabled = false;
   let screenVideoId = null;
   let screenStartSeconds = 0;
@@ -365,7 +399,7 @@ function init() {
   let css3dIframe = null;
   let btnAnimation = null;
 
-  // Broadcast camera rig state (active when viewportMode === 'camera')
+  // Broadcast camera rig state
   let camYaw = 0;
   let camPitch = 0;
   let isRigDragging = false;
@@ -405,6 +439,14 @@ function init() {
     }
   }
 
+  function applyVisibilityAndShadows() {
+    if (!activeHall) return;
+    const reappeared = activeHall.updateVisibility(camera.position);
+    if (reappeared) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
   function setMenuOpen(open) {
     if (!hallMenu || !btnHallMenu) return;
     hallMenu.classList.toggle('is-closed', !open);
@@ -425,21 +467,15 @@ function init() {
   }
 
   function isChaseAnimating() {
-    const stageOn = currentLightMode === 'stage' || currentLightMode === 'both';
     return Boolean(
       activeHall?.applyChase &&
         activeHallDef?.hasDmxConsole &&
         dmxState.activeChase &&
-        !dmxState.chaseFrozen &&
-        stageOn
+        !dmxState.chaseFrozen
     );
   }
 
   // Broadcast camera rig helpers
-  const RIG_MIN_FOV = 14;
-  const RIG_MAX_FOV = 75;
-  const hudFooter = document.getElementById('hud-footer');
-
   function syncRigFovUI() {
     const fovRounded = Math.round(camera.fov);
     if (rigFovSlider) {
@@ -458,15 +494,6 @@ function init() {
     if (cameraRigDock) cameraRigDock.classList.toggle('is-hidden', !inCameraMode);
     if (hudFooter) hudFooter.classList.toggle('is-hidden', inCameraMode || reel.active);
     syncRigFovUI();
-
-    if (controlsHint) {
-      controlsHint.innerHTML =
-        '<span>ЛКМ — вращение</span>' +
-        '<span class="dot" aria-hidden="true">·</span>' +
-        '<span>ПКМ — сдвиг</span>' +
-        '<span class="dot" aria-hidden="true">·</span>' +
-        '<span>Колесо — приближение</span>';
-    }
   }
 
   function syncYawPitchFromLook(pos, target) {
@@ -547,12 +574,12 @@ function init() {
       camPitch = THREE.MathUtils.clamp(camPitch - tiltSpeed * dtSec, -1.25, 1.25);
       changed = true;
     } else if (action === 'zoom_in') {
-      camera.fov = THREE.MathUtils.clamp(camera.fov - zoomSpeed * dtSec, 14, 75);
+      camera.fov = THREE.MathUtils.clamp(camera.fov - zoomSpeed * dtSec, RIG_MIN_FOV, RIG_MAX_FOV);
       camera.updateProjectionMatrix();
       syncRigFovUI();
       changed = true;
     } else if (action === 'zoom_out') {
-      camera.fov = THREE.MathUtils.clamp(camera.fov + zoomSpeed * dtSec, 14, 75);
+      camera.fov = THREE.MathUtils.clamp(camera.fov + zoomSpeed * dtSec, RIG_MIN_FOV, RIG_MAX_FOV);
       camera.updateProjectionMatrix();
       syncRigFovUI();
       changed = true;
@@ -560,7 +587,7 @@ function init() {
 
     if (changed) {
       applyCameraOrientationFromRig();
-      if (activeHall) activeHall.updateVisibility(camera.position);
+      applyVisibilityAndShadows();
       syncCss3dScreenVisibility();
       requestRender(2);
     }
@@ -687,19 +714,13 @@ function init() {
     syncPlaybackButtons();
   }
 
-  function syncLightModeButtons() {
-    lightModeBtns.forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-light-mode') === currentLightMode);
-    });
-  }
-
   function syncEnvModeButtons() {
     envModeBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-env-mode') === currentEnvMode);
     });
   }
 
-  // DMX UI rendering & synchronization
+  // Independent Lighting UI rendering & synchronization
   function setDmxTab(tabName) {
     dmxTabBtns.forEach((btn) => {
       const active = btn.getAttribute('data-dmx-tab') === tabName;
@@ -712,34 +733,52 @@ function init() {
   }
 
   function renderDmxControlsForHall() {
-    if (!sectionDmx || !activeHallDef) return;
+    if (!activeHallDef) return;
     const hasDmx = Boolean(activeHallDef.hasDmxConsole);
-    sectionDmx.classList.toggle('is-hidden', !hasDmx);
-    if (!hasDmx) return;
+    if (sectionDmx) sectionDmx.classList.toggle('is-hidden', !hasDmx);
+    if (sectionSimpleLights) sectionSimpleLights.classList.toggle('is-hidden', hasDmx);
 
-    if (stageScenesGrid) {
-      stageScenesGrid.innerHTML = '';
-      (activeHallDef.stageScenes || []).forEach((sc) => {
+    if (!hasDmx) {
+      syncSimpleLightUI();
+      return;
+    }
+
+    if (frontPresetsGrid) {
+      frontPresetsGrid.innerHTML = '';
+      (activeHallDef.frontPresets || []).forEach((p) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'chip';
-        btn.setAttribute('data-stage-scene', sc.id);
-        btn.textContent = sc.label;
-        btn.addEventListener('click', () => setStageScene(sc.id));
-        stageScenesGrid.appendChild(btn);
+        btn.setAttribute('data-front-preset', p.id);
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => setFrontPreset(p.id));
+        frontPresetsGrid.appendChild(btn);
       });
     }
 
-    if (stageChasesGrid) {
-      stageChasesGrid.innerHTML = '';
-      (activeHallDef.stageChases || []).forEach((ch) => {
+    if (backPresetsGrid) {
+      backPresetsGrid.innerHTML = '';
+      (activeHallDef.backPresets || []).forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.setAttribute('data-back-preset', p.id);
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => setBackPreset(p.id));
+        backPresetsGrid.appendChild(btn);
+      });
+    }
+
+    if (backChasesGrid) {
+      backChasesGrid.innerHTML = '';
+      (activeHallDef.backChases || []).forEach((ch) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'chip chip-anim';
-        btn.setAttribute('data-stage-chase', ch.id);
+        btn.setAttribute('data-back-chase', ch.id);
         btn.textContent = ch.label;
-        btn.addEventListener('click', () => setStageChase(ch.id));
-        stageChasesGrid.appendChild(btn);
+        btn.addEventListener('click', () => setBackChase(ch.id));
+        backChasesGrid.appendChild(btn);
       });
     }
 
@@ -798,21 +837,45 @@ function init() {
   function syncDmxUI() {
     if (!activeHallDef?.hasDmxConsole) return;
 
-    stageScenesGrid?.querySelectorAll('[data-stage-scene]').forEach((b) => {
+    const frontOn = dmxState.frontPars.some((v) => v > 0.002);
+    const backOn =
+      Boolean(dmxState.activeChase) ||
+      dmxState.backLeds.some(
+        (ch) =>
+          (ch.dimmer ?? 0) > 0.002 &&
+          (ch.r ?? 0) + (ch.g ?? 0) + (ch.b ?? 0) + (ch.w ?? 0) > 0.002
+      );
+    const houseOn =
+      (dmxState.house.dimmer ?? 0) > 0.002 &&
+      (dmxState.house.r ?? 0) + (dmxState.house.g ?? 0) + (dmxState.house.b ?? 0) > 0.002;
+
+    if (dotFront) dotFront.classList.toggle('is-on', frontOn);
+    if (dotBack) dotBack.classList.toggle('is-on', backOn);
+    if (dotHouse) dotHouse.classList.toggle('is-on', houseOn);
+
+    frontPresetsGrid?.querySelectorAll('[data-front-preset]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-front-preset') === dmxState.frontPreset);
+    });
+    backPresetsGrid?.querySelectorAll('[data-back-preset]').forEach((b) => {
       b.classList.toggle(
         'active',
-        !dmxState.activeChase && b.getAttribute('data-stage-scene') === dmxState.activeScene
+        !dmxState.activeChase && b.getAttribute('data-back-preset') === dmxState.backPreset
       );
     });
-    stageChasesGrid?.querySelectorAll('[data-stage-chase]').forEach((b) => {
-      b.classList.toggle('active', b.getAttribute('data-stage-chase') === dmxState.activeChase);
+    backChasesGrid?.querySelectorAll('[data-back-chase]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-back-chase') === dmxState.activeChase);
     });
 
     frontParSelector?.querySelectorAll('[data-front-target]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-front-target') === String(dmxState.frontTarget));
     });
-    const fIdx = dmxState.frontTarget === 'all' ? 0 : dmxState.frontTarget;
-    const fVal = Math.round((dmxState.frontPars[fIdx] ?? 0.85) * 100);
+    const fVal =
+      dmxState.frontTarget === 'all'
+        ? Math.round(
+            (dmxState.frontPars.reduce((a, b) => a + b, 0) / Math.max(1, dmxState.frontPars.length)) *
+              100
+          )
+        : Math.round((dmxState.frontPars[dmxState.frontTarget] ?? 0) * 100);
     if (sliderFrontDim) sliderFrontDim.value = String(fVal);
     if (valFrontDim) valFrontDim.textContent = `${fVal}%`;
 
@@ -821,7 +884,7 @@ function init() {
     });
     const bIdx = dmxState.backTarget === 'all' ? 0 : dmxState.backTarget;
     const bCh = dmxState.backLeds[bIdx] || { dimmer: 1, r: 0, g: 0, b: 0, w: 1 };
-    const bDim = Math.round((bCh.dimmer ?? 1) * 100);
+    const bDim = Math.round((bCh.dimmer ?? 0) * 100);
     const bR = Math.round((bCh.r ?? 0) * 255);
     const bG = Math.round((bCh.g ?? 0) * 255);
     const bB = Math.round((bCh.b ?? 0) * 255);
@@ -837,7 +900,7 @@ function init() {
     if (sliderBackW) sliderBackW.value = String(bW);
     if (valBackW) valBackW.textContent = String(bW);
 
-    const hDim = Math.round((dmxState.house.dimmer ?? 0.85) * 100);
+    const hDim = Math.round((dmxState.house.dimmer ?? 0) * 100);
     const hR = Math.round((dmxState.house.r ?? 1) * 255);
     const hG = Math.round((dmxState.house.g ?? 0.945) * 255);
     const hB = Math.round((dmxState.house.b ?? 0.863) * 255);
@@ -867,16 +930,39 @@ function init() {
     });
   }
 
+  function syncSimpleLightUI() {
+    const sVal = Math.round((simpleLightState.stageDimmer ?? 0) * 100);
+    const hVal = Math.round((simpleLightState.houseDimmer ?? 0) * 100);
+    if (sliderSimpleStage) sliderSimpleStage.value = String(sVal);
+    if (valSimpleStage) valSimpleStage.textContent = `${sVal}%`;
+    if (sliderSimpleHouse) sliderSimpleHouse.value = String(hVal);
+    if (valSimpleHouse) valSimpleHouse.textContent = `${hVal}%`;
+
+    simpleStageBtns.forEach((btn) => {
+      const target = parseFloat(btn.getAttribute('data-simple-stage') || '0');
+      btn.classList.toggle('active', Math.abs(simpleLightState.stageDimmer - target) < 0.02);
+    });
+    simpleHouseBtns.forEach((btn) => {
+      const target = parseFloat(btn.getAttribute('data-simple-house') || '0');
+      btn.classList.toggle('active', Math.abs(simpleLightState.houseDimmer - target) < 0.02);
+    });
+  }
+
   function applySceneState({ rebuildShadows = true } = {}) {
     if (!activeHallDef || !activeHall) return;
     const hasVideo = Boolean(screenEnabled && screenVideoId && activeHallDef.hasLedScreen);
-    const out = activeHall.applyState({
-      lightMode: currentLightMode,
-      envMode: currentEnvMode,
-      screenEnabled: Boolean(screenEnabled && activeHallDef.hasLedScreen),
-      screenHasVideo: hasVideo,
-      dmxState,
-    });
+    const out = activeHallDef.hasDmxConsole
+      ? activeHall.applyState({
+          envMode: currentEnvMode,
+          screenEnabled: Boolean(screenEnabled && activeHallDef.hasLedScreen),
+          screenHasVideo: hasVideo,
+          dmxState,
+        })
+      : activeHall.applyState({
+          stageDimmer: simpleLightState.stageDimmer,
+          houseDimmer: simpleLightState.houseDimmer,
+        });
+
     if (out) {
       renderer.toneMappingExposure = out.exposure;
       scene.environmentIntensity = out.envIntensity;
@@ -887,16 +973,14 @@ function init() {
       }
       applyEnvironmentForCurrentHall();
     }
-    if (
-      dmxState.activeChase &&
-      activeHall.applyChase &&
-      (currentLightMode === 'stage' || currentLightMode === 'both')
-    ) {
+
+    if (dmxState.activeChase && activeHall.applyChase && activeHallDef.hasDmxConsole) {
       const timeSec = dmxState.chaseFrozen
         ? dmxState.chaseFrozenSec
         : (performance.now() - dmxState.chaseStartTime) / 1000;
-      activeHall.applyChase(dmxState.activeChase, timeSec, true);
+      activeHall.applyChase(dmxState.activeChase, timeSec);
     }
+
     ensureCss3dScreen();
     syncScreenControlsUI();
     if (rebuildShadows) {
@@ -905,19 +989,41 @@ function init() {
     requestRender(3);
   }
 
-  function setStageScene(sceneId) {
-    const sc = (activeHallDef?.stageScenes || []).find((s) => s.id === sceneId);
-    if (!sc) return;
-    dmxState.activeScene = sc.id;
-    dmxState.activeChase = null;
-    dmxState.chaseFrozen = false;
-    dmxState.frontPars = [...sc.frontPars];
-    dmxState.backLeds = sc.backLeds.map((ch) => ({ ...ch }));
+  // Strictly independent per-block lighting mutators (zero cross-coupling!)
+  function setFrontPreset(presetId) {
+    const p = (activeHallDef?.frontPresets || []).find((x) => x.id === presetId);
+    if (!p) return;
+    dmxState.frontPreset = p.id;
+    dmxState.frontPars = [...p.values];
     syncDmxUI();
     applySceneState({ rebuildShadows: false });
   }
 
-  function setStageChase(chaseId, frozen = false, fixedTimeSec = null) {
+  function setFrontPar(target, dimmer) {
+    const lvl = THREE.MathUtils.clamp(dimmer, 0, 1);
+    dmxState.frontPreset = null;
+    if (target === 'all') {
+      dmxState.frontPars = [lvl, lvl, lvl, lvl];
+    } else {
+      const idx = Math.max(0, Math.min(3, Number(target)));
+      dmxState.frontPars[idx] = lvl;
+    }
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setBackPreset(presetId) {
+    const p = (activeHallDef?.backPresets || []).find((x) => x.id === presetId);
+    if (!p) return;
+    dmxState.backPreset = p.id;
+    dmxState.activeChase = null;
+    dmxState.chaseFrozen = false;
+    dmxState.backLeds = p.leds.map((ch) => ({ ...ch }));
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setBackChase(chaseId, frozen = false, fixedTimeSec = null) {
     if (!chaseId) {
       dmxState.activeChase = null;
       dmxState.chaseFrozen = false;
@@ -932,7 +1038,7 @@ function init() {
       applySceneState({ rebuildShadows: false });
       return;
     }
-    dmxState.activeScene = null;
+    dmxState.backPreset = null;
     dmxState.activeChase = chaseId;
     dmxState.chaseFrozen = Boolean(frozen);
     dmxState.chaseFrozenSec = fixedTimeSec !== null ? fixedTimeSec : 0;
@@ -942,23 +1048,8 @@ function init() {
     applySceneState({ rebuildShadows: false });
   }
 
-  function setFrontPar(target, dimmer) {
-    const lvl = THREE.MathUtils.clamp(dimmer, 0, 1);
-    dmxState.activeScene = null;
-    dmxState.activeChase = null;
-    dmxState.chaseFrozen = false;
-    if (target === 'all') {
-      dmxState.frontPars = [lvl, lvl, lvl, lvl];
-    } else {
-      const idx = Math.max(0, Math.min(3, Number(target)));
-      dmxState.frontPars[idx] = lvl;
-    }
-    syncDmxUI();
-    applySceneState({ rebuildShadows: false });
-  }
-
   function setBackLed(target, patch) {
-    dmxState.activeScene = null;
+    dmxState.backPreset = null;
     dmxState.activeChase = null;
     dmxState.chaseFrozen = false;
     const applyPatch = (ch) => {
@@ -984,6 +1075,17 @@ function init() {
     if (patch.g !== undefined) dmxState.house.g = THREE.MathUtils.clamp(patch.g, 0, 1);
     if (patch.b !== undefined) dmxState.house.b = THREE.MathUtils.clamp(patch.b, 0, 1);
     syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setSimpleLight(patch) {
+    if (patch.stageDimmer !== undefined) {
+      simpleLightState.stageDimmer = THREE.MathUtils.clamp(patch.stageDimmer, 0, 1);
+    }
+    if (patch.houseDimmer !== undefined) {
+      simpleLightState.houseDimmer = THREE.MathUtils.clamp(patch.houseDimmer, 0, 1);
+    }
+    syncSimpleLightUI();
     applySceneState({ rebuildShadows: false });
   }
 
@@ -1134,7 +1236,7 @@ function init() {
       controls.update();
     }
 
-    if (activeHall) activeHall.updateVisibility(camera.position);
+    applyVisibilityAndShadows();
     syncCss3dScreenVisibility();
     updatePresetActiveButtons();
     syncViewportModeUI();
@@ -1245,13 +1347,6 @@ function init() {
     });
   }
 
-  function mapLegacyMoodToLightMode(rawMood) {
-    if (rawMood === 'worship') return 'stage';
-    if (rawMood === 'inspect') return 'house';
-    if (rawMood === 'studio') return 'both';
-    return null;
-  }
-
   function loadHall(
     hallId,
     { camKey = null, lightKey = null, envKey = null, updateUrl = false } = {}
@@ -1272,7 +1367,7 @@ function init() {
     activeHall = activeHallDef.build(scene);
     scene.add(activeHall.root);
 
-    controls.minDistance = activeHallDef.controls?.minDistance ?? 1.6;
+    controls.minDistance = activeHallDef.controls?.minDistance ?? 0.8;
     controls.maxDistance = activeHallDef.controls?.maxDistance ?? 32;
 
     if (hallTitleEl) hallTitleEl.textContent = activeHallDef.name;
@@ -1303,13 +1398,26 @@ function init() {
     setUrlStatus('');
 
     dmxState = createDefaultDmxState(activeHallDef);
+    simpleLightState = createDefaultSimpleLightState();
+
+    // Backward-compatible one-time URL ?light= seed mapped to independent block dimmers
+    if (lightKey === 'house') {
+      dmxState.frontPars = [0, 0, 0, 0];
+      dmxState.frontPreset = 'off';
+      dmxState.backPreset = 'off';
+      dmxState.backLeds = dmxState.backLeds.map((ch) => ({ ...ch, dimmer: 0 }));
+      dmxState.house.dimmer = 1.0;
+      simpleLightState = { stageDimmer: 0.0, houseDimmer: 1.0 };
+    } else if (lightKey === 'both') {
+      dmxState.house.dimmer = 0.85;
+      simpleLightState = { stageDimmer: 1.0, houseDimmer: 0.85 };
+    }
+
     renderDmxControlsForHall();
 
     const chosenCam =
       camKey && activeHallDef.cameraPresets[camKey] ? camKey : activeHallDef.defaultPreset;
     currentPresetKey = chosenCam;
-    currentLightMode =
-      lightKey && ['stage', 'house', 'both'].includes(lightKey) ? lightKey : 'stage';
     currentEnvMode =
       envKey && ['day_open', 'day_blackout', 'night'].includes(envKey) ? envKey : 'day_open';
 
@@ -1320,7 +1428,6 @@ function init() {
     }
 
     renderPresetButtons(chosenCam);
-    syncLightModeButtons();
     syncEnvModeButtons();
     applySceneState({ rebuildShadows: true });
     snapToPreset(chosenCam);
@@ -1366,16 +1473,10 @@ function init() {
     camera.fov = fov;
     camera.updateProjectionMatrix();
     controls.update();
-    if (activeHall) activeHall.updateVisibility(camera.position);
+    applyVisibilityAndShadows();
     syncCss3dScreenVisibility();
     syncViewportModeUI();
     requestRender(3);
-  };
-  window.__SET_LIGHT_MODE__ = (mode) => {
-    if (!['stage', 'house', 'both'].includes(mode)) return;
-    currentLightMode = mode;
-    syncLightModeButtons();
-    applySceneState({ rebuildShadows: true });
   };
   window.__SET_ENV_MODE__ = (mode) => {
     if (!['day_open', 'day_blackout', 'night'].includes(mode)) return;
@@ -1383,12 +1484,20 @@ function init() {
     syncEnvModeButtons();
     applySceneState({ rebuildShadows: true });
   };
-  window.__SET_STAGE_SCENE__ = (sceneId) => setStageScene(sceneId);
-  window.__SET_STAGE_CHASE__ = (chaseId, frozen = false, timeSec = 0.8) =>
-    setStageChase(chaseId, frozen, timeSec);
+  window.__SET_FRONT_PRESET__ = (presetId) => setFrontPreset(presetId);
   window.__SET_FRONT_PAR__ = (target, dimmer) => setFrontPar(target, dimmer);
+  window.__SET_BACK_PRESET__ = (presetId) => setBackPreset(presetId);
+  window.__SET_BACK_CHASE__ = (chaseId, frozen = false, timeSec = 0.8) =>
+    setBackChase(chaseId, frozen, timeSec);
   window.__SET_BACK_LED__ = (target, patch) => setBackLed(target, patch);
   window.__SET_HOUSE_LIGHT__ = (patch) => setHouseLight(patch);
+  window.__SET_SIMPLE_LIGHT__ = (patch) => setSimpleLight(patch);
+  window.__GET_CUTAWAY_STATE__ = () =>
+    activeHall?.getCutawayState ? activeHall.getCutawayState() : null;
+  window.__GET_DMX_STATE__ = () =>
+    activeHallDef?.hasDmxConsole
+      ? JSON.parse(JSON.stringify(dmxState))
+      : { ...simpleLightState };
   window.__SET_SCREEN__ = (enabled, urlOrId = '') => {
     screenEnabled = Boolean(enabled);
     if (!screenEnabled) {
@@ -1443,7 +1552,7 @@ function init() {
   const params = new URLSearchParams(window.location.search);
   const initialHallId = params.get('hall') || HALLS[0].id;
   const initialCam = params.get('cam');
-  const initialLight = params.get('light') || mapLegacyMoodToLightMode(params.get('mood'));
+  const initialLight = params.get('light') || mapLegacyMoodToKey(params.get('mood'));
   const initialEnv = params.get('env');
 
   loadHall(initialHallId, {
@@ -1555,7 +1664,7 @@ function init() {
       if (viewportMode === 'camera' && !reel.active) {
         e.preventDefault();
         anim = null;
-        camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * 0.03, 14, 75);
+        camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * 0.03, RIG_MIN_FOV, RIG_MAX_FOV);
         camera.updateProjectionMatrix();
         syncRigFovUI();
         requestRender(2);
@@ -1566,7 +1675,7 @@ function init() {
     { passive: false }
   );
 
-  // Camera rig dock buttons & optical zoom slider
+  // Camera rig dock buttons & optical zoom slider (right = zoom IN)
   rigActionBtns.forEach((btn) => {
     const action = btn.getAttribute('data-rig-action');
     if (!action) return;
@@ -1611,17 +1720,6 @@ function init() {
     });
   }
 
-  // Global lighting mode buttons
-  lightModeBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.getAttribute('data-light-mode');
-      if (!mode) return;
-      currentLightMode = mode;
-      syncLightModeButtons();
-      applySceneState({ rebuildShadows: true });
-    });
-  });
-
   // Global window environment & blackout blind buttons
   envModeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1633,7 +1731,7 @@ function init() {
     });
   });
 
-  // DMX tab & slider listeners
+  // DMX tab & slider listeners (Hall 2)
   dmxTabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const tab = btn.getAttribute('data-dmx-tab');
@@ -1661,7 +1759,7 @@ function init() {
 
   houseDimPresetBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      setHouseLight({ dimmer: parseFloat(btn.getAttribute('data-house-dim') || '0.85') });
+      setHouseLight({ dimmer: parseFloat(btn.getAttribute('data-house-dim') || '0') });
     });
   });
 
@@ -1675,6 +1773,28 @@ function init() {
   bindHouseSlider(sliderHouseR, 'r', 255);
   bindHouseSlider(sliderHouseG, 'g', 255);
   bindHouseSlider(sliderHouseB, 'b', 255);
+
+  // Simple lights listeners (Hall 1)
+  simpleStageBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setSimpleLight({ stageDimmer: parseFloat(btn.getAttribute('data-simple-stage') || '0') });
+    });
+  });
+  if (sliderSimpleStage) {
+    sliderSimpleStage.addEventListener('input', () => {
+      setSimpleLight({ stageDimmer: Number(sliderSimpleStage.value) / 100 });
+    });
+  }
+  simpleHouseBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setSimpleLight({ houseDimmer: parseFloat(btn.getAttribute('data-simple-house') || '0') });
+    });
+  });
+  if (sliderSimpleHouse) {
+    sliderSimpleHouse.addEventListener('input', () => {
+      setSimpleLight({ houseDimmer: Number(sliderSimpleHouse.value) / 100 });
+    });
+  }
 
   // LED screen power & YouTube URL controls
   screenPowerBtns.forEach((btn) => {
@@ -1803,11 +1923,7 @@ function init() {
 
     const chaseActive = isChaseAnimating();
     if (chaseActive) {
-      activeHall.applyChase(
-        dmxState.activeChase,
-        (now - dmxState.chaseStartTime) / 1000,
-        true
-      );
+      activeHall.applyChase(dmxState.activeChase, (now - dmxState.chaseStartTime) / 1000);
     }
 
     prevCamPos.copy(camera.position);
@@ -1822,9 +1938,7 @@ function init() {
       controls.update();
     }
 
-    if (activeHall) {
-      activeHall.updateVisibility(camera.position);
-    }
+    applyVisibilityAndShadows();
 
     syncCss3dScreenVisibility();
     renderer.render(scene, camera);

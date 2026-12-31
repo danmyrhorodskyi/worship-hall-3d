@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeCutawayVisibility } from '../utils/cutaway.js';
 import { disposeObject3D, optimizeStaticMeshes } from '../utils/optimize.js';
 import {
   createBirchPlywoodTextures,
@@ -209,29 +210,34 @@ export function buildWorshipHallScene(scene) {
   studioFloor.receiveShadow = true;
   root.add(studioFloor);
 
-  // 2. Architectural Cutaway Shell & Stepped Birch Plinth
-  const leftWallGroup = buildDioramaShell(root, materials);
+  // 2. Architectural 4-Wall + Roof Smart Cutaway Shell & Stepped Birch Plinth
+  const { wallNegX, wallPosX, wallNegZ, wallPosZ, roofGroup } = buildDioramaShell(root, materials);
 
-  // 3. Curved Two-Step Stage & Floor Monitors
+  // 3. Curved Two-Step Stage & Floor Monitors (floor-resting inside root)
   buildCurvedStage(root, materials);
   buildStageMonitors(root, materials);
 
-  // 4. Stage Back Wall Details: Pleated Curtains, Architectural Cross, Wall TV
-  const crossGlowParts = buildStageBackFeatures(root, materials);
+  // 4. Stage Back Wall Details: Pleated Curtains & Cross (wallNegX) + Ceiling-Suspended TV (roofGroup)
+  const crossGlowParts = buildStageBackFeatures(wallNegX, materials, roofGroup);
 
-  // 5. Overhead Rigging: Aluminum Box Truss, Two Studio Softboxes, Two PA Speakers + Wall-Mounted Square Softbox
-  const softboxParts = buildOverheadTrussAndSoftboxes(root, materials);
-  buildWallMountedSquareSoftbox(root, materials, softboxParts);
-  buildSuspendedPASpeakers(root, materials);
+  // 5. Overhead Rigging: Truss, Softboxes, PA Speakers (roofGroup) + Wall-Mounted Softbox (wallNegZ)
+  const softboxParts = buildOverheadTrussAndSoftboxes(roofGroup, materials);
+  buildWallMountedSquareSoftbox(wallNegZ, materials, softboxParts);
+  buildSuspendedPASpeakers(roofGroup, materials);
 
-  // 6. Ceiling Linear LED Batten Lights
-  const ceilingParts = buildCeilingLEDs(root, materials);
+  // 6. Ceiling Linear LED Batten Lights (roofGroup)
+  const ceilingParts = buildCeilingLEDs(roofGroup, materials);
 
   // 7. Two Columns x 5 Rows = 10 Detailed Wooden & Metal Pews
   buildSeatingPews(root, materials);
 
-  // Merge static meshes by material/shadow flags and freeze static transforms
-  optimizeStaticMeshes(root, [leftWallGroup]);
+  // Merge static meshes inside each dynamic wall/roof group independently, then the remaining static base
+  optimizeStaticMeshes(wallNegX, []);
+  optimizeStaticMeshes(wallPosX, []);
+  optimizeStaticMeshes(wallNegZ, []);
+  optimizeStaticMeshes(wallPosZ, []);
+  optimizeStaticMeshes(roofGroup, []);
+  optimizeStaticMeshes(root, [wallNegX, wallPosX, wallNegZ, wallPosZ, roofGroup]);
 
   // 8. Studio & Interior Lighting Rig
   const lights = buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowParts);
@@ -243,12 +249,25 @@ export function buildWorshipHallScene(scene) {
     softboxParts,
     ceilingParts,
     crossGlowParts,
-    leftWallGroup,
+    wallNegX,
+    wallPosX,
+    wallNegZ,
+    wallPosZ,
+    roofGroup,
   };
 }
 
 function buildDioramaShell(root, mat) {
-  const { length: L, width: W, height: H, eaveHeight: EH, bevelStartZ: BZ, wallThick: T, plinthHeight: PH, plinthOverhang: PO } = HALL;
+  const {
+    length: L,
+    width: W,
+    height: H,
+    eaveHeight: EH,
+    bevelStartZ: BZ,
+    wallThick: T,
+    plinthHeight: PH,
+    plinthOverhang: PO,
+  } = HALL;
   const halfL = L / 2;
   const halfW = W / 2;
 
@@ -266,7 +285,7 @@ function buildDioramaShell(root, mat) {
   basePlinth.receiveShadow = true;
   shellGroup.add(basePlinth);
 
-  // Inner floor slab (slightly inset above plinth, creates crisp stepped architectural lip)
+  // Inner floor slab
   const floorTray = new THREE.Mesh(
     new THREE.BoxGeometry(L + 2 * T, 0.1, W + 2 * T),
     mat.birchDarker
@@ -283,34 +302,43 @@ function buildDioramaShell(root, mat) {
   floorCarpet.receiveShadow = true;
   shellGroup.add(floorCarpet);
 
-  // Subtle birch perimeter trim along the two open cutaway floor edges
-  const frontCutCurb = new THREE.Mesh(new THREE.BoxGeometry(L + T, 0.075, T), mat.birch);
-  frontCutCurb.position.set(-T / 2, 0.0375, halfW + T / 2);
-  frontCutCurb.castShadow = true;
-  frontCutCurb.receiveShadow = true;
-  shellGroup.add(frontCutCurb);
+  // Shared symmetric gable/chamfer cross-section polygon for end walls (-X and +X)
+  const endOuterShape = new THREE.Shape();
+  endOuterShape.moveTo(-(halfW + T), 0);
+  endOuterShape.lineTo(halfW + T, 0);
+  endOuterShape.lineTo(halfW + T, EH + 0.06);
+  endOuterShape.lineTo(-BZ, H + T);
+  endOuterShape.lineTo(BZ, H + T);
+  endOuterShape.lineTo(-(halfW + T), EH + 0.06);
+  endOuterShape.closePath();
 
-  const rightCutCurb = new THREE.Mesh(new THREE.BoxGeometry(T, 0.075, W + 2 * T), mat.birch);
-  rightCutCurb.position.set(halfL + T / 2, 0.0375, 0);
-  rightCutCurb.castShadow = true;
-  rightCutCurb.receiveShadow = true;
-  shellGroup.add(rightCutCurb);
+  const endInnerShape = new THREE.Shape();
+  endInnerShape.moveTo(-halfW, 0);
+  endInnerShape.lineTo(halfW, 0);
+  endInnerShape.lineTo(halfW, EH);
+  endInnerShape.lineTo(-BZ, H);
+  endInnerShape.lineTo(BZ, H);
+  endInnerShape.lineTo(-halfW, EH);
+  endInnerShape.closePath();
 
-  // 2D Cross-section helper for the room shell (in Z-Y plane, extruded along X)
-  // Interior polygon points (in Z, Y):
-  // (+halfW, 0) -> (+halfW, H) -> (BZ, H) -> (-halfW, EH) -> (-halfW, 0)
+  function buildNormalizedEndInnerGeo(rotY) {
+    const g = new THREE.ShapeGeometry(endInnerShape);
+    g.rotateY(rotY);
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, (pos.getZ(i) + halfW) / W, pos.getY(i) / H);
+    }
+    uv.needsUpdate = true;
+    return g;
+  }
 
-  // A. Solid Stage Back Wall (at X = -halfL, thickness T outward toward -X)
-  // Note: rotateY(+PI/2) maps shape (sx, sy, sz) -> world (sz, sy, -sx), so sx = -world_z.
-  const backWallShape = new THREE.Shape();
-  backWallShape.moveTo(-(halfW + T), 0);
-  backWallShape.lineTo(halfW + T, 0);
-  backWallShape.lineTo(halfW + T, EH + 0.06);
-  backWallShape.lineTo(-(BZ - 0.05), H + T);
-  backWallShape.lineTo(-(halfW + T), H + T);
-  backWallShape.closePath();
+  // A. wallNegX — Solid Stage Back Wall (X = -halfL, thickness T outward toward -X)
+  const wallNegX = new THREE.Group();
+  wallNegX.name = 'Hall1WallNegX';
+  shellGroup.add(wallNegX);
 
-  const backWallGeo = new THREE.ExtrudeGeometry(backWallShape, {
+  const backWallGeo = new THREE.ExtrudeGeometry(endOuterShape, {
     depth: T,
     bevelEnabled: false,
   });
@@ -319,177 +347,116 @@ function buildDioramaShell(root, mat) {
   backWall.position.set(-halfL - T, 0, 0);
   backWall.castShadow = true;
   backWall.receiveShadow = true;
-  shellGroup.add(backWall);
+  wallNegX.add(backWall);
 
-  // Interior dark plaster face of stage back wall (normal points +X into the room)
-  const backInnerShape = new THREE.Shape();
-  backInnerShape.moveTo(-halfW, 0);
-  backInnerShape.lineTo(halfW, 0);
-  backInnerShape.lineTo(halfW, EH);
-  backInnerShape.lineTo(-BZ, H);
-  backInnerShape.lineTo(-halfW, H);
-  backInnerShape.closePath();
-
-  const backInnerGeo = new THREE.ShapeGeometry(backInnerShape);
-  backInnerGeo.rotateY(Math.PI / 2);
-  // Normalize UVs across the interior wall face
-  const biPos = backInnerGeo.attributes.position;
-  const biUv = backInnerGeo.attributes.uv;
-  for (let i = 0; i < biPos.count; i++) {
-    biUv.setXY(i, (biPos.getZ(i) + halfW) / W, biPos.getY(i) / H);
-  }
-  biUv.needsUpdate = true;
-
-  const backInner = new THREE.Mesh(backInnerGeo, mat.interiorWall);
+  const backInner = new THREE.Mesh(buildNormalizedEndInnerGeo(Math.PI / 2), mat.interiorWall);
   backInner.position.set(-halfL + 0.005, 0, 0);
   backInner.receiveShadow = true;
-  shellGroup.add(backInner);
+  wallNegX.add(backInner);
 
-  // Birch cutaway edge facing +Z on the left vertical pillar (stage back wall cut edge)
-  const leftPillarCut = new THREE.Mesh(new THREE.BoxGeometry(T + 0.008, H + T, 0.03), mat.birch);
-  leftPillarCut.position.set(-halfL - T / 2, (H + T) / 2, halfW + T - 0.01);
-  leftPillarCut.castShadow = true;
-  leftPillarCut.receiveShadow = true;
-  shellGroup.add(leftPillarCut);
+  // B. wallPosX — Solid Rear Entrance Wall (X = +halfL, thickness T outward toward +X)
+  const wallPosX = new THREE.Group();
+  wallPosX.name = 'Hall1WallPosX';
+  shellGroup.add(wallPosX);
 
-  // Also cover the front-facing (+X) vertical thickness of the left birch frame edge so it reads clean from all angles
-  const leftPillarFace = new THREE.Mesh(new THREE.BoxGeometry(0.03, H + T, T + 0.008), mat.birch);
-  leftPillarFace.position.set(-halfL - 0.01, (H + T) / 2, halfW + T / 2);
-  leftPillarFace.castShadow = true;
-  leftPillarFace.receiveShadow = true;
-  shellGroup.add(leftPillarFace);
+  const rearWallGeo = new THREE.ExtrudeGeometry(endOuterShape, {
+    depth: T,
+    bevelEnabled: false,
+  });
+  rearWallGeo.rotateY(-Math.PI / 2);
+  const rearWall = new THREE.Mesh(rearWallGeo, mat.exteriorShell);
+  rearWall.position.set(halfL + T, 0, 0);
+  rearWall.castShadow = true;
+  rearWall.receiveShadow = true;
+  wallPosX.add(rearWall);
 
-  // B. Solid Far Long Wall (at Z = -halfW, vertical up to EH)
-  const farWallOut = new THREE.Mesh(
-    new THREE.BoxGeometry(L + T, EH + 0.06, T),
-    mat.exteriorShell
-  );
-  farWallOut.position.set(-T / 2, (EH + 0.06) / 2, -halfW - T / 2);
-  farWallOut.castShadow = true;
-  farWallOut.receiveShadow = true;
-  shellGroup.add(farWallOut);
+  const rearInner = new THREE.Mesh(buildNormalizedEndInnerGeo(-Math.PI / 2), mat.interiorWall);
+  rearInner.position.set(halfL - 0.005, 0, 0);
+  rearInner.receiveShadow = true;
+  wallPosX.add(rearInner);
 
-  const farWallInner = new THREE.Mesh(new THREE.PlaneGeometry(L, EH), mat.interiorWall);
-  farWallInner.position.set(0, EH / 2, -halfW + 0.004);
-  farWallInner.receiveShadow = true;
-  shellGroup.add(farWallInner);
-
-  // C. Sloped Chamfered Roof Facet (from (-halfW, EH) to (BZ, H))
-  const dz = BZ - -halfW; // positive (~1.53m)
-  const dy = H - EH; // positive (~1.33m)
+  // Shared slope geometry params for symmetric -Z and +Z chamfered eaves
+  const dz = BZ - -halfW; // ~1.53m
+  const dy = H - EH; // ~1.34m
   const slopeLen = Math.hypot(dz, dy);
-  const slopeAngle = Math.atan2(dy, dz); // ~41 deg
-
+  const slopeAngle = Math.atan2(dy, dz);
   const slopeMidZ = (-halfW + BZ) / 2;
   const slopeMidY = (EH + H) / 2;
 
-  const slopeGroup = new THREE.Group();
-  slopeGroup.position.set(0, slopeMidY, slopeMidZ);
-  slopeGroup.rotation.x = -slopeAngle;
+  // C. wallNegZ — Far Long Wall (Z = -halfW) + -Z sloped chamfered roof facet
+  const wallNegZ = new THREE.Group();
+  wallNegZ.name = 'Hall1WallNegZ';
+  shellGroup.add(wallNegZ);
 
-  // Outer shell slab for sloped roof
-  const slopeSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(L + T, T, slopeLen + 0.14),
+  const farWallOut = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * T, EH + 0.06, T),
     mat.exteriorShell
   );
-  slopeSlab.position.set(-T / 2, T / 2, 0);
-  slopeSlab.castShadow = true;
-  slopeSlab.receiveShadow = true;
-  slopeGroup.add(slopeSlab);
+  farWallOut.position.set(0, (EH + 0.06) / 2, -halfW - T / 2);
+  farWallOut.castShadow = true;
+  farWallOut.receiveShadow = true;
+  wallNegZ.add(farWallOut);
 
-  // Interior dark matte face of sloped ceiling
-  const slopeInner = new THREE.Mesh(new THREE.PlaneGeometry(L, slopeLen + 0.02), mat.ceilingDark);
-  slopeInner.rotation.x = Math.PI / 2;
-  slopeInner.position.set(0, -0.003, 0);
-  slopeInner.receiveShadow = true;
-  slopeGroup.add(slopeInner);
-  shellGroup.add(slopeGroup);
+  const farWallInner = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.04, EH), mat.interiorWall);
+  farWallInner.position.set(0, EH / 2, -halfW + 0.004);
+  farWallInner.receiveShadow = true;
+  wallNegZ.add(farWallInner);
 
-  // D. Flat Main Ceiling Slab (from BZ to +halfW + T)
-  const flatWidth = halfW + T - BZ;
-  const flatMidZ = (BZ + halfW + T) / 2;
+  const rightSlopeGroup = new THREE.Group();
+  rightSlopeGroup.position.set(0, slopeMidY, slopeMidZ);
+  rightSlopeGroup.rotation.x = -slopeAngle;
 
-  const flatRoofSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(L + T, T, flatWidth),
+  const rightSlopeSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * T, T, slopeLen + 0.14),
     mat.exteriorShell
   );
-  flatRoofSlab.position.set(-T / 2, H + T / 2, flatMidZ - 0.028);
-  flatRoofSlab.castShadow = true;
-  flatRoofSlab.receiveShadow = true;
-  shellGroup.add(flatRoofSlab);
+  rightSlopeSlab.position.set(0, T / 2, 0);
+  rightSlopeSlab.castShadow = true;
+  rightSlopeSlab.receiveShadow = true;
+  rightSlopeGroup.add(rightSlopeSlab);
 
-  const flatCeilingInner = new THREE.Mesh(
-    new THREE.PlaneGeometry(L, halfW - BZ + 0.02),
+  const rightSlopeInner = new THREE.Mesh(
+    new THREE.PlaneGeometry(L + 0.04, slopeLen + 0.04),
     mat.ceilingDark
   );
-  flatCeilingInner.rotation.x = Math.PI / 2;
-  flatCeilingInner.position.set(0, H - 0.003, (BZ + halfW) / 2);
-  flatCeilingInner.receiveShadow = true;
-  shellGroup.add(flatCeilingInner);
+  rightSlopeInner.rotation.x = Math.PI / 2;
+  rightSlopeInner.position.set(0, -0.003, 0);
+  rightSlopeInner.receiveShadow = true;
+  rightSlopeGroup.add(rightSlopeInner);
+  wallNegZ.add(rightSlopeGroup);
 
-  // E. Crisp Pale Birch Plywood Cutaway Frame Edges (matching the bright cross-section outline in the photo)
-  // 1) Long top cutaway roof edge along Z = +halfW + T
-  const topLongCutEdge = new THREE.Mesh(
-    new THREE.BoxGeometry(L + T + 0.012, T + 0.006, 0.036),
-    mat.birch
+  // D. wallPosZ — Left Long Wall (Z = +halfW) + +Z sloped chamfered roof facet
+  const wallPosZ = new THREE.Group();
+  wallPosZ.name = 'Hall1WallPosZ';
+  shellGroup.add(wallPosZ);
+
+  const leftWallOut = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * T, EH + 0.06, T),
+    mat.exteriorShell
   );
-  topLongCutEdge.position.set(-T / 2, H + T / 2, halfW + T - 0.008);
-  topLongCutEdge.castShadow = true;
-  topLongCutEdge.receiveShadow = true;
-  shellGroup.add(topLongCutEdge);
+  leftWallOut.position.set(0, (EH + 0.06) / 2, halfW + T / 2);
+  leftWallOut.castShadow = true;
+  leftWallOut.receiveShadow = true;
+  wallPosZ.add(leftWallOut);
 
-  // 2) Front-right cutaway cross-section cap at X = +halfL (flat roof + sloped roof + far wall vertical)
-  // Uses sx = -world_z so rotateY(+PI/2) places vertices directly with outward +X normals
-  const capShape = new THREE.Shape();
-  capShape.moveTo(-(halfW + T), H);
-  capShape.lineTo(-BZ, H);
-  capShape.lineTo(halfW, EH);
-  capShape.lineTo(halfW, 0);
-  capShape.lineTo(halfW + T, 0);
-  capShape.lineTo(halfW + T, EH + 0.08);
-  capShape.lineTo(-(BZ - 0.06), H + T);
-  capShape.lineTo(-(halfW + T), H + T);
-  capShape.closePath();
-
-  const capGeo = new THREE.ExtrudeGeometry(capShape, {
-    depth: 0.032,
-    bevelEnabled: false,
-  });
-  capGeo.rotateY(Math.PI / 2);
-  const frontRightCap = new THREE.Mesh(capGeo, mat.birch);
-  frontRightCap.position.set(halfL - 0.004, 0, 0);
-  frontRightCap.castShadow = true;
-  frontRightCap.receiveShadow = true;
-  shellGroup.add(frontRightCap);
-
-  // Also add thin birch underside lip on the cantilevered front-left roof edge so it catches light cleanly
-  const topUnderLip = new THREE.Mesh(
-    new THREE.BoxGeometry(L + T, 0.025, T),
-    mat.birchDarker
-  );
-  topUnderLip.position.set(-T / 2, H + 0.004, halfW + T / 2);
-  shellGroup.add(topUnderLip);
-
-  // F. 1:1 Mirrored Left Interior Wall & 45-deg Sloped Ceiling (for symmetric interior renders)
-  // Automatically shown when camera is inside the hall, hidden on exterior cutaway views.
-  const leftWallGroup = new THREE.Group();
-  leftWallGroup.name = 'SymmetricLeftWall';
-  leftWallGroup.visible = false;
-  shellGroup.add(leftWallGroup);
-
-  const leftWallInner = new THREE.Mesh(
-    new THREE.PlaneGeometry(L + 0.04, EH),
-    mat.interiorWall
-  );
+  const leftWallInner = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.04, EH), mat.interiorWall);
   leftWallInner.rotation.y = Math.PI;
-  leftWallInner.position.set(0, EH / 2, halfW - 0.008);
-  leftWallInner.castShadow = false;
+  leftWallInner.position.set(0, EH / 2, halfW - 0.004);
   leftWallInner.receiveShadow = true;
-  leftWallGroup.add(leftWallInner);
+  wallPosZ.add(leftWallInner);
 
   const leftSlopeGroup = new THREE.Group();
   leftSlopeGroup.position.set(0, slopeMidY, -slopeMidZ);
   leftSlopeGroup.rotation.x = slopeAngle;
+
+  const leftSlopeSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * T, T, slopeLen + 0.14),
+    mat.exteriorShell
+  );
+  leftSlopeSlab.position.set(0, T / 2, 0);
+  leftSlopeSlab.castShadow = true;
+  leftSlopeSlab.receiveShadow = true;
+  leftSlopeGroup.add(leftSlopeSlab);
 
   const leftSlopeInner = new THREE.Mesh(
     new THREE.PlaneGeometry(L + 0.04, slopeLen + 0.04),
@@ -497,12 +464,35 @@ function buildDioramaShell(root, mat) {
   );
   leftSlopeInner.rotation.x = Math.PI / 2;
   leftSlopeInner.position.set(0, -0.003, 0);
-  leftSlopeInner.castShadow = false;
   leftSlopeInner.receiveShadow = true;
   leftSlopeGroup.add(leftSlopeInner);
-  leftWallGroup.add(leftSlopeGroup);
+  wallPosZ.add(leftSlopeGroup);
 
-  return leftWallGroup;
+  // E. roofGroup — Flat Central Roof Slab & Ceiling Inner Face (plus all ceiling-suspended gear)
+  const roofGroup = new THREE.Group();
+  roofGroup.name = 'Hall1RoofGroup';
+  shellGroup.add(roofGroup);
+
+  const flatSpanZ = -2 * BZ; // 3.44m centered at Z = 0
+  const flatRoofSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(L + 2 * T, T, flatSpanZ + 0.12),
+    mat.exteriorShell
+  );
+  flatRoofSlab.position.set(0, H + T / 2, 0);
+  flatRoofSlab.castShadow = true;
+  flatRoofSlab.receiveShadow = true;
+  roofGroup.add(flatRoofSlab);
+
+  const flatCeilingInner = new THREE.Mesh(
+    new THREE.PlaneGeometry(L + 0.04, flatSpanZ + 0.04),
+    mat.ceilingDark
+  );
+  flatCeilingInner.rotation.x = Math.PI / 2;
+  flatCeilingInner.position.set(0, H - 0.003, 0);
+  flatCeilingInner.receiveShadow = true;
+  roofGroup.add(flatCeilingInner);
+
+  return { wallNegX, wallPosX, wallNegZ, wallPosZ, roofGroup };
 }
 
 function buildCurvedStage(root, mat) {
@@ -649,7 +639,7 @@ function buildStageMonitors(root, mat) {
   root.add(rightMon);
 }
 
-function buildStageBackFeatures(root, mat) {
+function buildStageBackFeatures(root, mat, ceilingParent = root) {
   const backX = -HALL.length / 2;
   const halfW = HALL.width / 2;
   const stageY = 0.41;
@@ -816,7 +806,7 @@ function buildStageBackFeatures(root, mat) {
   tvPanel.position.set(0.026, 0, 0);
   tvTiltGroup.add(tvPanel);
 
-  root.add(tvGroup);
+  ceilingParent.add(tvGroup);
 
   return {
     glowMeshes: [glowVert, glowHoriz],
@@ -1847,7 +1837,7 @@ export const hall1Definition = {
     prosceniumX: -5.4,
   },
   controls: {
-    minDistance: 1.6,
+    minDistance: 0.8,
     maxDistance: 28,
   },
   defaultPreset: 'hero',
@@ -1937,44 +1927,45 @@ export const hall1Definition = {
   ],
   build(scene) {
     const built = buildWorshipHallScene(scene);
-    const { root, lights, materials, leftWallGroup } = built;
+    const { root, lights, materials, wallNegX, wallPosX, wallNegZ, wallPosZ, roofGroup } = built;
+
+    const cutawayDims = {
+      halfL: HALL.length / 2,
+      halfW: HALL.width / 2,
+      wallThick: HALL.wallThick,
+      audHeight: HALL.height,
+      bsHeight: HALL.height,
+      prosceniumX: -999,
+      centerY: HALL.height * 0.5,
+    };
+
+    let lastCutawayState = {
+      inside: false,
+      posX: true,
+      negX: true,
+      posZ: true,
+      negZ: true,
+      roof: true,
+    };
 
     return {
       root,
       lights,
       materials,
-      applyState({ lightMode = 'stage' }) {
-        const stageOn = lightMode === 'both' || lightMode === 'stage';
-        const houseOn = lightMode === 'both' || lightMode === 'house';
+      applyState({ stageDimmer = 1.0, houseDimmer = 0.0 }) {
+        const sLvl = Math.max(0, Math.min(1, stageDimmer));
+        const hLvl = Math.max(0, Math.min(1, houseDimmer));
+        const stageOn = sLvl > 0.002;
+        const houseOn = hLvl > 0.002;
 
-        let exposure = 1.08;
-        let envIntensity = 0.34;
-        let hemi = 0.44;
-        let studioKey = 1.38;
-        let studioRim = 0.38;
-        let softboxMult = 1.0;
-        let ceilingMult = 1.0;
-        let crossMult = 1.0;
-
-        if (lightMode === 'stage') {
-          exposure = 0.98;
-          envIntensity = 0.18;
-          hemi = 0.18;
-          studioKey = 0.52;
-          studioRim = 0.24;
-          softboxMult = 1.45;
-          ceilingMult = 0;
-          crossMult = 1.8;
-        } else if (lightMode === 'house') {
-          exposure = 1.14;
-          envIntensity = 0.45;
-          hemi = 0.62;
-          studioKey = 1.45;
-          studioRim = 0.44;
-          softboxMult = 0;
-          ceilingMult = 1.35;
-          crossMult = 0;
-        }
+        const exposure = 0.98 + hLvl * 0.14;
+        const envIntensity = 0.2 + hLvl * 0.24;
+        const hemi = 0.22 + hLvl * 0.36;
+        const studioKey = 0.65 + hLvl * 0.78 + (1 - hLvl) * 0.18 * sLvl;
+        const studioRim = 0.26 + hLvl * 0.18;
+        const softboxMult = 1.45 - hLvl * 0.42;
+        const ceilingMult = 1.32 - sLvl * 0.24;
+        const crossMult = 1.65 - hLvl * 0.55;
 
         lights.hemiLight.intensity = hemi;
         lights.studioKey.intensity = studioKey;
@@ -1983,31 +1974,49 @@ export const hall1Definition = {
         lights.softboxLights.forEach((spot) => {
           const base = spot.userData.baseIntensity || 44;
           spot.visible = stageOn;
-          spot.intensity = stageOn ? base * softboxMult : 0;
+          spot.intensity = stageOn ? base * softboxMult * sLvl : 0;
         });
-        materials.softboxDiffuser.emissiveIntensity = stageOn ? 2.2 * softboxMult : 0.04;
+        materials.softboxDiffuser.emissiveIntensity = stageOn ? 2.2 * softboxMult * sLvl : 0.02;
 
         lights.ceilingLights.forEach((pt) => {
           pt.visible = houseOn;
-          pt.intensity = houseOn ? pt.userData.baseIntensity * ceilingMult : 0;
+          pt.intensity = houseOn ? pt.userData.baseIntensity * ceilingMult * hLvl : 0;
         });
-        materials.ledTube.emissiveIntensity = houseOn
-          ? 3.4 * Math.max(0.45, ceilingMult)
-          : 0.06;
+        materials.ledTube.emissiveIntensity = houseOn ? 3.4 * Math.max(0.45, ceilingMult) * hLvl : 0.04;
 
         lights.crossLight.visible = stageOn;
-        lights.crossLight.intensity = stageOn ? 2.8 * crossMult : 0;
-        materials.crossGlow.emissiveIntensity = stageOn ? 0.9 * crossMult : 0.0;
+        lights.crossLight.intensity = stageOn ? 2.8 * crossMult * sLvl : 0;
+        materials.crossGlow.emissiveIntensity = stageOn ? 0.9 * crossMult * sLvl : 0.0;
 
         return { exposure, envIntensity };
       },
       updateVisibility(camPos) {
-        if (leftWallGroup) {
-          leftWallGroup.visible =
-            camPos.z < HALL.width / 2 - 0.02 &&
-            camPos.x < HALL.length / 2 + 0.15 &&
-            camPos.y < HALL.height + 0.1;
-        }
+        const vis = computeCutawayVisibility(camPos, cutawayDims);
+        const reappeared =
+          (vis.negZ && !wallNegZ.visible) ||
+          (vis.posZ && !wallPosZ.visible) ||
+          (vis.posX && !wallPosX.visible) ||
+          (vis.negX && !wallNegX.visible) ||
+          (vis.roof && !roofGroup.visible);
+
+        wallNegX.visible = vis.negX;
+        wallPosX.visible = vis.posX;
+        wallNegZ.visible = vis.negZ;
+        wallPosZ.visible = vis.posZ;
+        roofGroup.visible = vis.roof;
+
+        lastCutawayState = {
+          inside: vis.inside,
+          posX: vis.posX,
+          negX: vis.negX,
+          posZ: vis.posZ,
+          negZ: vis.negZ,
+          roof: vis.roof,
+        };
+        return reappeared;
+      },
+      getCutawayState() {
+        return { ...lastCutawayState };
       },
       dispose() {
         disposeObject3D(root);

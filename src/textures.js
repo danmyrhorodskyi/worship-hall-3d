@@ -1583,3 +1583,223 @@ export function createLedStandbyTexture() {
 
   return configureTexture(canvas, 1, 1, true);
 }
+
+/**
+ * Seamless organic desaturated meadow grass & soil PBR textures for exterior 3D terrain
+ */
+export function createGroundTerrainTextures() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const rand = createRng(91207);
+
+  ctx.fillStyle = '#4b5c34';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  // Tile-friendly mottled meadow grass / dry soil / clover patches (wrap across edges)
+  const patchPalette = [
+    [62, 77, 44, 0.24], // #3e4d2c deep grass
+    [90, 103, 60, 0.22], // #5a673c sun-warmed meadow
+    [72, 86, 48, 0.2],
+    [82, 78, 52, 0.14], // subtle dry earth tone
+  ];
+  for (let i = 0; i < 85; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 28 + rand() * 88;
+    const [pr, pg, pb, pa] = patchPalette[Math.floor(rand() * patchPalette.length)];
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const px = cx + ox;
+        const py = cy + oy;
+        if (px < -r || px > size + r || py < -r || py > size + r) continue;
+        const g = ctx.createRadialGradient(px, py, 4, px, py, r);
+        g.addColorStop(0, `rgba(${pr},${pg},${pb},${pa})`);
+        g.addColorStop(1, `rgba(${pr},${pg},${pb},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Fine organic blade/grain speckle in both albedo & bump
+  const cImg = ctx.getImageData(0, 0, size, size);
+  const bImg = bctx.getImageData(0, 0, size, size);
+  const cArr = cImg.data;
+  const bArr = bImg.data;
+  for (let i = 0; i < 24000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.48;
+    const sr = bright ? 116 : 44;
+    const sg = bright ? 132 : 52;
+    const sb = bright ? 74 : 28;
+    const a = 0.08 + rand() * 0.12;
+    const invA = 1 - a;
+    const bv = Math.floor(bright ? 140 + rand() * 85 : 55 + rand() * 65);
+    const idx = (y * size + x) * 4;
+    cArr[idx] = cArr[idx] * invA + sr * a;
+    cArr[idx + 1] = cArr[idx + 1] * invA + sg * a;
+    cArr[idx + 2] = cArr[idx + 2] * invA + sb * a;
+    bArr[idx] = bv;
+    bArr[idx + 1] = bv;
+    bArr[idx + 2] = bv;
+    const idx2 = idx + 4;
+    cArr[idx2] = cArr[idx2] * invA + sr * a * 0.6;
+    cArr[idx2 + 1] = cArr[idx2 + 1] * invA + sg * a * 0.6;
+    cArr[idx2 + 2] = cArr[idx2 + 2] * invA + sb * a * 0.6;
+  }
+  ctx.putImageData(cImg, 0, 0);
+  bctx.putImageData(bImg, 0, 0);
+
+  return {
+    map: configureTexture(colorCanvas, 26, 26, true),
+    bumpMap: configureTexture(bumpCanvas, 26, 26, false),
+  };
+}
+
+/**
+ * Warm light-neutral architectural concrete paver slab grid for exterior courtyard apron
+ */
+export function createCourtyardPavingTextures() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const rand = createRng(73411);
+
+  ctx.fillStyle = '#a8a49b';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#929292';
+  bctx.fillRect(0, 0, size, size);
+
+  const cols = 4;
+  const rows = 4;
+  const cw = size / cols;
+  const ch = size / rows;
+  const gap = 3;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 1 ? cw * 0.5 : 0;
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + offset;
+      const y = r * ch;
+      const d = (rand() - 0.5) * 18;
+      const cr = Math.round(168 + d);
+      const cg = Math.round(164 + d * 0.96);
+      const cb = Math.round(155 + d * 0.92);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.fillRect(x + gap * 0.5, y + gap * 0.5, cw - gap, ch - gap);
+
+      const bd = Math.round(146 + (rand() - 0.5) * 18);
+      bctx.fillStyle = `rgb(${bd},${bd},${bd})`;
+      bctx.fillRect(x + gap * 0.5, y + gap * 0.5, cw - gap, ch - gap);
+    }
+  }
+
+  // Crisp recessed mortar joints
+  ctx.fillStyle = 'rgba(72, 68, 62, 0.52)';
+  bctx.fillStyle = '#2e2e2e';
+  for (let r = 0; r < rows; r++) {
+    const y = r * ch;
+    ctx.fillRect(0, y - 1, size, 2.5);
+    bctx.fillRect(0, y - 1, size, 3);
+    const offset = r % 2 === 1 ? cw * 0.5 : 0;
+    for (let c = 0; c <= cols; c++) {
+      const x = (c * cw + offset) % size;
+      ctx.fillRect(x - 1, y, 2.5, ch);
+      bctx.fillRect(x - 1, y, 3, ch);
+    }
+  }
+
+  // Subtle concrete aggregate micro-speckle
+  const cImg = ctx.getImageData(0, 0, size, size);
+  const bImg = bctx.getImageData(0, 0, size, size);
+  const cArr = cImg.data;
+  const bArr = bImg.data;
+  for (let i = 0; i < 16000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.5;
+    const v = bright ? 212 : 98;
+    const a = 0.06;
+    const invA = 1 - a;
+    const idx = (y * size + x) * 4;
+    cArr[idx] = cArr[idx] * invA + v * a;
+    cArr[idx + 1] = cArr[idx + 1] * invA + v * a;
+    cArr[idx + 2] = cArr[idx + 2] * invA + (v - 4) * a;
+    bArr[idx] = bright ? 168 : 112;
+    bArr[idx + 1] = bArr[idx];
+    bArr[idx + 2] = bArr[idx];
+  }
+  ctx.putImageData(cImg, 0, 0);
+  bctx.putImageData(bImg, 0, 0);
+
+  return {
+    map: configureTexture(colorCanvas, 7, 5, true),
+    bumpMap: configureTexture(bumpCanvas, 7, 5, false),
+  };
+}
+
+/**
+ * Smooth radial cosine fade alpha map (opaque inside r=0.48, fades to black by r=0.98)
+ * used to blend the outer 3D meadow ring seamlessly into the 360° HDRI horizon.
+ */
+export function createHorizonFadeAlphaMap() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const half = size / 2;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x + 0.5 - half) / half;
+      const dy = (y + 0.5 - half) / half;
+      const r = Math.hypot(dx, dy);
+      let alpha = 1;
+      if (r >= 0.98) {
+        alpha = 0;
+      } else if (r > 0.48) {
+        const t = (r - 0.48) / (0.98 - 0.48);
+        alpha = 0.5 * (1 + Math.cos(Math.PI * t));
+      }
+      const v = Math.round(alpha * 255);
+      const idx = (y * size + x) * 4;
+      data[idx] = v;
+      data[idx + 1] = v;
+      data[idx + 2] = v;
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+

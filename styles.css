@@ -1274,3 +1274,41 @@ body {
   white-space: nowrap;
 }
 
+.seg-btn-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 6px 4px;
+}
+
+.tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(242, 236, 227, 0.22);
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tab-dot.is-on {
+  background: #ffb870;
+  box-shadow: 0 0 6px rgba(255, 184, 112, 0.72);
+}
+
+.preset-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.simple-light-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(214, 196, 171, 0.09);
+}
+
+
