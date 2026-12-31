@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-hall2-cutaway-ground';
+const CACHE_VER = '20261231-hall2-house-groups-cutaway';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -123,35 +123,44 @@ function rgbToCssHex(r, g, b) {
 }
 
 function createDefaultDmxState(hallDef) {
-  const whiteBack =
-    (hallDef?.backPresets || []).find((p) => p.id === 'white') || hallDef?.backPresets?.[0];
+  const offBack =
+    (hallDef?.backPresets || []).find((p) => p.id === 'off') || hallDef?.backPresets?.[0];
   const warmHouse = hallDef?.houseColorPresets?.[0] || { r: 1.0, g: 0.945, b: 0.863 };
   return {
-    frontPreset: null,
-    backPreset: whiteBack?.id || 'white',
+    frontPreset: 'off',
+    backPreset: offBack?.id || 'off',
     activeChase: null,
     chaseStartTime: 0,
     chaseFrozen: false,
     chaseFrozenSec: 0,
     frontTarget: 'all',
     backTarget: 'all',
-    frontPars: [0.85, 0.85, 0.85, 0.85],
-    backLeds: whiteBack
-      ? whiteBack.leds.map((ch) => ({ ...ch }))
-      : Array.from({ length: 6 }, () => ({ dimmer: 1.0, r: 0, g: 0, b: 0, w: 1.0 })),
+    houseTarget: 'all',
+    frontPars: [0, 0, 0, 0],
+    backLeds: offBack
+      ? offBack.leds.map((ch) => ({ ...ch }))
+      : Array.from({ length: 6 }, () => ({ dimmer: 0.0, r: 0, g: 0, b: 0, w: 1.0 })),
     house: {
-      dimmer: 0.0,
-      r: warmHouse.r,
-      g: warmHouse.g,
-      b: warmHouse.b,
+      aud: {
+        dimmer: 1.0,
+        r: warmHouse.r,
+        g: warmHouse.g,
+        b: warmHouse.b,
+      },
+      stage: {
+        dimmer: 1.0,
+        r: warmHouse.r,
+        g: warmHouse.g,
+        b: warmHouse.b,
+      },
     },
   };
 }
 
 function createDefaultSimpleLightState() {
   return {
-    stageDimmer: 1.0,
-    houseDimmer: 0.0,
+    stageDimmer: 0.0,
+    houseDimmer: 1.0,
   };
 }
 
@@ -327,6 +336,7 @@ function init() {
   const backChasesGrid = document.getElementById('back-chases-grid');
   const frontParSelector = document.getElementById('front-par-selector');
   const backLedSelector = document.getElementById('back-led-selector');
+  const houseGroupSelector = document.getElementById('house-group-selector');
   const sliderFrontDim = document.getElementById('slider-front-dim');
   const valFrontDim = document.getElementById('val-front-dim');
   const sliderBackDim = document.getElementById('slider-back-dim');
@@ -386,7 +396,8 @@ function init() {
   let activeHallDef = null;
   let activeHall = null;
   let currentPresetKey = 'hero';
-  let viewportMode = 'orbit'; // 'orbit' on 3D-модель, 'camera' on Камера 1..N
+  let viewportMode = 'orbit'; // 'orbit' on 3D-модель / Разрез, 'camera' on Камера 1..N
+  let cutawayEnabled = true;
   let currentEnvMode = 'day_open';
   let dmxState = createDefaultDmxState(null);
   let simpleLightState = createDefaultSimpleLightState();
@@ -398,6 +409,9 @@ function init() {
   let css3dScreenObj = null;
   let css3dIframe = null;
   let btnAnimation = null;
+  let btnCutaway = null;
+  let dotHouseAud = null;
+  let dotHouseStage = null;
 
   // Broadcast camera rig state
   let camYaw = 0;
@@ -441,8 +455,8 @@ function init() {
 
   function applyVisibilityAndShadows() {
     if (!activeHall) return;
-    const reappeared = activeHall.updateVisibility(camera.position);
-    if (reappeared) {
+    const changed = activeHall.updateVisibility(camera.position, cutawayEnabled);
+    if (changed) {
       renderer.shadowMap.needsUpdate = true;
     }
   }
@@ -814,6 +828,41 @@ function init() {
       });
     }
 
+    if (houseGroupSelector) {
+      houseGroupSelector.innerHTML = '';
+      dotHouseAud = null;
+      dotHouseStage = null;
+      [
+        { id: 'all', label: 'Все' },
+        { id: 'aud', label: 'Зал', dotId: 'dot-house-aud' },
+        { id: 'stage', label: 'Сцена', dotId: 'dot-house-stage' },
+      ].forEach((grp) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = grp.dotId ? 'fixture-chip fixture-chip-dot' : 'fixture-chip';
+        btn.setAttribute('data-house-target', grp.id);
+        if (grp.dotId) {
+          const dot = document.createElement('span');
+          dot.className = 'tab-dot';
+          dot.id = grp.dotId;
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+          const lbl = document.createElement('span');
+          lbl.textContent = grp.label;
+          btn.appendChild(lbl);
+          if (grp.id === 'aud') dotHouseAud = dot;
+          if (grp.id === 'stage') dotHouseStage = dot;
+        } else {
+          btn.textContent = grp.label;
+        }
+        btn.addEventListener('click', () => {
+          dmxState.houseTarget = grp.id;
+          syncDmxUI();
+        });
+        houseGroupSelector.appendChild(btn);
+      });
+    }
+
     if (houseColorPresetsGrid) {
       houseColorPresetsGrid.innerHTML = '';
       (activeHallDef.houseColorPresets || []).forEach((preset) => {
@@ -845,13 +894,21 @@ function init() {
           (ch.dimmer ?? 0) > 0.002 &&
           (ch.r ?? 0) + (ch.g ?? 0) + (ch.b ?? 0) + (ch.w ?? 0) > 0.002
       );
-    const houseOn =
-      (dmxState.house.dimmer ?? 0) > 0.002 &&
-      (dmxState.house.r ?? 0) + (dmxState.house.g ?? 0) + (dmxState.house.b ?? 0) > 0.002;
+    const audCh = dmxState.house.aud;
+    const stageCh = dmxState.house.stage;
+    const audOn =
+      (audCh.dimmer ?? 0) > 0.002 &&
+      (audCh.r ?? 0) + (audCh.g ?? 0) + (audCh.b ?? 0) > 0.003;
+    const stageOn =
+      (stageCh.dimmer ?? 0) > 0.002 &&
+      (stageCh.r ?? 0) + (stageCh.g ?? 0) + (stageCh.b ?? 0) > 0.003;
+    const houseOn = audOn || stageOn;
 
     if (dotFront) dotFront.classList.toggle('is-on', frontOn);
     if (dotBack) dotBack.classList.toggle('is-on', backOn);
     if (dotHouse) dotHouse.classList.toggle('is-on', houseOn);
+    if (dotHouseAud) dotHouseAud.classList.toggle('is-on', audOn);
+    if (dotHouseStage) dotHouseStage.classList.toggle('is-on', stageOn);
 
     frontPresetsGrid?.querySelectorAll('[data-front-preset]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-front-preset') === dmxState.frontPreset);
@@ -883,7 +940,7 @@ function init() {
       b.classList.toggle('active', b.getAttribute('data-back-target') === String(dmxState.backTarget));
     });
     const bIdx = dmxState.backTarget === 'all' ? 0 : dmxState.backTarget;
-    const bCh = dmxState.backLeds[bIdx] || { dimmer: 1, r: 0, g: 0, b: 0, w: 1 };
+    const bCh = dmxState.backLeds[bIdx] || { dimmer: 0, r: 0, g: 0, b: 0, w: 1 };
     const bDim = Math.round((bCh.dimmer ?? 0) * 100);
     const bR = Math.round((bCh.r ?? 0) * 255);
     const bG = Math.round((bCh.g ?? 0) * 255);
@@ -900,10 +957,21 @@ function init() {
     if (sliderBackW) sliderBackW.value = String(bW);
     if (valBackW) valBackW.textContent = String(bW);
 
-    const hDim = Math.round((dmxState.house.dimmer ?? 0) * 100);
-    const hR = Math.round((dmxState.house.r ?? 1) * 255);
-    const hG = Math.round((dmxState.house.g ?? 0.945) * 255);
-    const hB = Math.round((dmxState.house.b ?? 0.863) * 255);
+    const hTgt = dmxState.houseTarget || 'all';
+    houseGroupSelector?.querySelectorAll('[data-house-target]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-house-target') === hTgt);
+    });
+    const targetGroups = hTgt === 'all' ? [audCh, stageCh] : [dmxState.house[hTgt] || audCh];
+    const hDisplayDim =
+      hTgt === 'all'
+        ? ((audCh.dimmer ?? 0) + (stageCh.dimmer ?? 0)) / 2
+        : (targetGroups[0].dimmer ?? 0);
+    const hColorSrc =
+      hTgt === 'all' ? (audOn || !stageOn ? audCh : stageCh) : targetGroups[0];
+    const hDim = Math.round(hDisplayDim * 100);
+    const hR = Math.round((hColorSrc.r ?? 1) * 255);
+    const hG = Math.round((hColorSrc.g ?? 0.945) * 255);
+    const hB = Math.round((hColorSrc.b ?? 0.863) * 255);
     if (sliderHouseDim) sliderHouseDim.value = String(hDim);
     if (valHouseDim) valHouseDim.textContent = `${hDim}%`;
     if (sliderHouseR) sliderHouseR.value = String(hR);
@@ -915,7 +983,8 @@ function init() {
 
     houseDimPresetBtns.forEach((btn) => {
       const targetDim = parseFloat(btn.getAttribute('data-house-dim') || '0');
-      btn.classList.toggle('active', Math.abs(dmxState.house.dimmer - targetDim) < 0.02);
+      const match = targetGroups.every((g) => Math.abs((g.dimmer ?? 0) - targetDim) < 0.02);
+      btn.classList.toggle('active', match);
     });
 
     houseColorPresetsGrid?.querySelectorAll('[data-house-color]').forEach((btn) => {
@@ -923,9 +992,12 @@ function init() {
       const p = (activeHallDef.houseColorPresets || []).find((x) => x.id === id);
       const match =
         p &&
-        Math.abs(p.r - dmxState.house.r) < 0.015 &&
-        Math.abs(p.g - dmxState.house.g) < 0.015 &&
-        Math.abs(p.b - dmxState.house.b) < 0.015;
+        targetGroups.every(
+          (g) =>
+            Math.abs(p.r - g.r) < 0.015 &&
+            Math.abs(p.g - g.g) < 0.015 &&
+            Math.abs(p.b - g.b) < 0.015
+        );
       btn.classList.toggle('active', Boolean(match));
     });
   }
@@ -1069,11 +1141,20 @@ function init() {
     applySceneState({ rebuildShadows: false });
   }
 
-  function setHouseLight(patch) {
-    if (patch.dimmer !== undefined) dmxState.house.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
-    if (patch.r !== undefined) dmxState.house.r = THREE.MathUtils.clamp(patch.r, 0, 1);
-    if (patch.g !== undefined) dmxState.house.g = THREE.MathUtils.clamp(patch.g, 0, 1);
-    if (patch.b !== undefined) dmxState.house.b = THREE.MathUtils.clamp(patch.b, 0, 1);
+  function setHouseLight(patch, explicitTarget = null) {
+    const tgt = explicitTarget || dmxState.houseTarget || 'all';
+    const applyPatch = (ch) => {
+      if (patch.dimmer !== undefined) ch.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+      if (patch.r !== undefined) ch.r = THREE.MathUtils.clamp(patch.r, 0, 1);
+      if (patch.g !== undefined) ch.g = THREE.MathUtils.clamp(patch.g, 0, 1);
+      if (patch.b !== undefined) ch.b = THREE.MathUtils.clamp(patch.b, 0, 1);
+    };
+    if (tgt === 'all') {
+      applyPatch(dmxState.house.aud);
+      applyPatch(dmxState.house.stage);
+    } else if (tgt === 'aud' || tgt === 'stage') {
+      applyPatch(dmxState.house[tgt]);
+    }
     syncDmxUI();
     applySceneState({ rebuildShadows: false });
   }
@@ -1092,9 +1173,19 @@ function init() {
   function updatePresetActiveButtons() {
     if (!presetGrid) return;
     presetGrid.querySelectorAll('[data-camera]').forEach((b) => {
-      const isActive = !reel.active && b.getAttribute('data-camera') === currentPresetKey;
+      const key = b.getAttribute('data-camera');
+      const isActive =
+        !reel.active &&
+        (key === 'hero'
+          ? viewportMode === 'orbit' && !cutawayEnabled
+          : key === currentPresetKey);
       b.classList.toggle('active', isActive);
     });
+    if (btnCutaway) {
+      const isCutActive = !reel.active && viewportMode === 'orbit' && cutawayEnabled;
+      btnCutaway.classList.toggle('active', isCutActive);
+      btnCutaway.setAttribute('aria-pressed', String(isCutActive));
+    }
     if (btnAnimation) {
       btnAnimation.classList.toggle('active', reel.active);
       btnAnimation.setAttribute('aria-pressed', String(reel.active));
@@ -1309,40 +1400,80 @@ function init() {
     if (!presetGrid || !activeHallDef) return;
     presetGrid.innerHTML = '';
     btnAnimation = null;
+    btnCutaway = null;
 
     const entries = Object.entries(activeHallDef.cameraPresets);
     entries.forEach(([key, preset], index) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = !reel.active && key === activeKey ? 'chip active' : 'chip';
+      const isHero = key === 'hero';
+      const isInitialActive =
+        !reel.active &&
+        (isHero ? activeKey === 'hero' && !cutawayEnabled : key === activeKey);
+      btn.className = isInitialActive ? 'chip active' : 'chip';
       btn.setAttribute('data-camera', key);
       btn.textContent = preset.label;
       btn.addEventListener('click', () => {
+        if (isHero) {
+          stopReel();
+          cutawayEnabled = false;
+          if (viewportMode === 'orbit') {
+            applyVisibilityAndShadows();
+            updatePresetActiveButtons();
+            requestRender(3);
+          } else {
+            flyToPreset('hero');
+          }
+          return;
+        }
         flyToPreset(key);
       });
       presetGrid.appendChild(btn);
 
-      if (index === 0 && activeHallDef.animationShots?.length) {
-        const animBtn = document.createElement('button');
-        animBtn.type = 'button';
-        animBtn.id = 'btn-animation';
-        animBtn.className = reel.active ? 'chip chip-anim active' : 'chip chip-anim';
-        animBtn.setAttribute('aria-pressed', String(reel.active));
-        animBtn.textContent = 'Анимация';
-        animBtn.addEventListener('click', () => {
-          if (reel.active) {
-            stopReel();
-            if (viewportMode === 'camera') {
-              snapToPreset(currentPresetKey);
-            } else {
-              requestRender(2);
-            }
+      if (index === 0) {
+        const cutBtn = document.createElement('button');
+        cutBtn.type = 'button';
+        cutBtn.id = 'btn-cutaway';
+        const cutActive = !reel.active && activeKey === 'hero' && cutawayEnabled;
+        cutBtn.className = cutActive ? 'chip active' : 'chip';
+        cutBtn.setAttribute('aria-pressed', String(cutActive));
+        cutBtn.textContent = 'Разрез';
+        cutBtn.addEventListener('click', () => {
+          stopReel();
+          cutawayEnabled = true;
+          if (viewportMode === 'orbit') {
+            applyVisibilityAndShadows();
+            updatePresetActiveButtons();
+            requestRender(3);
           } else {
-            startReel(0);
+            flyToPreset('hero');
           }
         });
-        presetGrid.appendChild(animBtn);
-        btnAnimation = animBtn;
+        presetGrid.appendChild(cutBtn);
+        btnCutaway = cutBtn;
+
+        if (activeHallDef.animationShots?.length) {
+          const animBtn = document.createElement('button');
+          animBtn.type = 'button';
+          animBtn.id = 'btn-animation';
+          animBtn.className = reel.active ? 'chip chip-anim chip-full active' : 'chip chip-anim chip-full';
+          animBtn.setAttribute('aria-pressed', String(reel.active));
+          animBtn.textContent = 'Анимация';
+          animBtn.addEventListener('click', () => {
+            if (reel.active) {
+              stopReel();
+              if (viewportMode === 'camera') {
+                snapToPreset(currentPresetKey);
+              } else {
+                requestRender(2);
+              }
+            } else {
+              startReel(0);
+            }
+          });
+          presetGrid.appendChild(animBtn);
+          btnAnimation = animBtn;
+        }
       }
     });
   }
@@ -1394,6 +1525,7 @@ function init() {
     screenStartSeconds = 0;
     screenIsPlaying = true;
     screenIsMuted = true;
+    cutawayEnabled = true;
     if (ledUrlInput) ledUrlInput.value = '';
     setUrlStatus('');
 
@@ -1401,19 +1533,34 @@ function init() {
     simpleLightState = createDefaultSimpleLightState();
 
     // Backward-compatible one-time URL ?light= seed mapped to independent block dimmers
-    if (lightKey === 'house') {
-      dmxState.frontPars = [0, 0, 0, 0];
-      dmxState.frontPreset = 'off';
-      dmxState.backPreset = 'off';
-      dmxState.backLeds = dmxState.backLeds.map((ch) => ({ ...ch, dimmer: 0 }));
-      dmxState.house.dimmer = 1.0;
-      simpleLightState = { stageDimmer: 0.0, houseDimmer: 1.0 };
+    if (lightKey === 'stage') {
+      const whiteBack =
+        (activeHallDef.backPresets || []).find((p) => p.id === 'white') ||
+        activeHallDef.backPresets?.[0];
+      dmxState.frontPars = [0.85, 0.85, 0.85, 0.85];
+      dmxState.frontPreset = null;
+      dmxState.backPreset = whiteBack?.id || 'white';
+      if (whiteBack) dmxState.backLeds = whiteBack.leds.map((ch) => ({ ...ch }));
+      dmxState.house.aud.dimmer = 0.0;
+      dmxState.house.stage.dimmer = 0.0;
+      simpleLightState = { stageDimmer: 1.0, houseDimmer: 0.0 };
     } else if (lightKey === 'both') {
-      dmxState.house.dimmer = 0.85;
+      const whiteBack =
+        (activeHallDef.backPresets || []).find((p) => p.id === 'white') ||
+        activeHallDef.backPresets?.[0];
+      dmxState.frontPars = [0.85, 0.85, 0.85, 0.85];
+      dmxState.frontPreset = null;
+      dmxState.backPreset = whiteBack?.id || 'white';
+      if (whiteBack) dmxState.backLeds = whiteBack.leds.map((ch) => ({ ...ch }));
+      dmxState.house.aud.dimmer = 0.85;
+      dmxState.house.stage.dimmer = 0.85;
       simpleLightState = { stageDimmer: 1.0, houseDimmer: 0.85 };
     }
 
     renderDmxControlsForHall();
+    if (activeHallDef.hasDmxConsole) {
+      setDmxTab(lightKey === 'stage' ? 'front' : 'house');
+    }
 
     const chosenCam =
       camKey && activeHallDef.cameraPresets[camKey] ? camKey : activeHallDef.defaultPreset;
@@ -1490,8 +1637,14 @@ function init() {
   window.__SET_BACK_CHASE__ = (chaseId, frozen = false, timeSec = 0.8) =>
     setBackChase(chaseId, frozen, timeSec);
   window.__SET_BACK_LED__ = (target, patch) => setBackLed(target, patch);
-  window.__SET_HOUSE_LIGHT__ = (patch) => setHouseLight(patch);
+  window.__SET_HOUSE_LIGHT__ = (patch, target = null) => setHouseLight(patch, target);
   window.__SET_SIMPLE_LIGHT__ = (patch) => setSimpleLight(patch);
+  window.__SET_CUTAWAY__ = (enabled) => {
+    cutawayEnabled = Boolean(enabled);
+    applyVisibilityAndShadows();
+    updatePresetActiveButtons();
+    requestRender(3);
+  };
   window.__GET_CUTAWAY_STATE__ = () =>
     activeHall?.getCutawayState ? activeHall.getCutawayState() : null;
   window.__GET_DMX_STATE__ = () =>

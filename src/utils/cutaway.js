@@ -9,7 +9,7 @@
  * - Outside at a diagonal corner angle: BOTH facing walls hide.
  * - Outside high and diagonal: BOTH facing walls AND the ceiling hide.
  */
-export function computeCutawayVisibility(camPos, dims) {
+export function computeCutawayVisibility(camPos, dims, enabled = true) {
   const {
     halfL,
     halfW,
@@ -27,7 +27,32 @@ export function computeCutawayVisibility(camPos, dims) {
   const insideZ = camPos.z >= -halfW - 0.04 && camPos.z <= halfW + 0.04;
   const insideY = camPos.y >= -0.25 && camPos.y <= ceilY + 0.04;
 
-  if (insideX && insideZ && insideY) {
+  const isInside = insideX && insideZ && insideY;
+
+  // 2. Direction & elevation relative to hall center
+  const vx = camPos.x;
+  const vy = camPos.y - centerY;
+  const vz = camPos.z;
+  const horizDist = Math.hypot(vx, vz);
+  const safeHoriz = Math.max(0.001, horizDist);
+  const nx = vx / safeHoriz;
+  const nz = vz / safeHoriz;
+
+  if (!enabled) {
+    return {
+      inside: isInside,
+      posX: true,
+      negX: true,
+      posZ: true,
+      negZ: true,
+      roof: true,
+      nx: isInside ? 0 : nx,
+      nz: isInside ? 0 : nz,
+      enabled: false,
+    };
+  }
+
+  if (isInside) {
     return {
       inside: true,
       posX: true,
@@ -37,17 +62,10 @@ export function computeCutawayVisibility(camPos, dims) {
       roof: true,
       nx: 0,
       nz: 0,
+      enabled: true,
     };
   }
 
-  // 2. Outside the building -> compute direction & elevation relative to hall center
-  const vx = camPos.x;
-  const vy = camPos.y - centerY;
-  const vz = camPos.z;
-  const horizDist = Math.hypot(vx, vz);
-  const safeHoriz = Math.max(0.001, horizDist);
-  const nx = vx / safeHoriz;
-  const nz = vz / safeHoriz;
   const elevRad = Math.atan2(vy, safeHoriz);
 
   const SIDE_TOL = 0.375; // sin(22 deg)
@@ -73,6 +91,7 @@ export function computeCutawayVisibility(camPos, dims) {
       roof: false,
       nx,
       nz,
+      enabled: true,
     };
   }
 
@@ -98,5 +117,6 @@ export function computeCutawayVisibility(camPos, dims) {
     roof: !hideRoof,
     nx,
     nz,
+    enabled: true,
   };
 }

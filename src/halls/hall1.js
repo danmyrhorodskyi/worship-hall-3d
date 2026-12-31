@@ -389,10 +389,10 @@ function buildDioramaShell(root, mat) {
   shellGroup.add(wallNegZ);
 
   const farWallOut = new THREE.Mesh(
-    new THREE.BoxGeometry(L + 2 * T, EH + 0.06, T),
+    new THREE.BoxGeometry(L + 2 * T, EH + 0.08, T),
     mat.exteriorShell
   );
-  farWallOut.position.set(0, (EH + 0.06) / 2, -halfW - T / 2);
+  farWallOut.position.set(0, (EH + 0.08) / 2, -halfW - T / 2);
   farWallOut.castShadow = true;
   farWallOut.receiveShadow = true;
   wallNegZ.add(farWallOut);
@@ -407,7 +407,7 @@ function buildDioramaShell(root, mat) {
   rightSlopeGroup.rotation.x = -slopeAngle;
 
   const rightSlopeSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(L + 2 * T, T, slopeLen + 0.14),
+    new THREE.BoxGeometry(L + 2 * T, T, slopeLen + 0.24),
     mat.exteriorShell
   );
   rightSlopeSlab.position.set(0, T / 2, 0);
@@ -431,10 +431,10 @@ function buildDioramaShell(root, mat) {
   shellGroup.add(wallPosZ);
 
   const leftWallOut = new THREE.Mesh(
-    new THREE.BoxGeometry(L + 2 * T, EH + 0.06, T),
+    new THREE.BoxGeometry(L + 2 * T, EH + 0.08, T),
     mat.exteriorShell
   );
-  leftWallOut.position.set(0, (EH + 0.06) / 2, halfW + T / 2);
+  leftWallOut.position.set(0, (EH + 0.08) / 2, halfW + T / 2);
   leftWallOut.castShadow = true;
   leftWallOut.receiveShadow = true;
   wallPosZ.add(leftWallOut);
@@ -450,7 +450,7 @@ function buildDioramaShell(root, mat) {
   leftSlopeGroup.rotation.x = slopeAngle;
 
   const leftSlopeSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(L + 2 * T, T, slopeLen + 0.14),
+    new THREE.BoxGeometry(L + 2 * T, T, slopeLen + 0.24),
     mat.exteriorShell
   );
   leftSlopeSlab.position.set(0, T / 2, 0);
@@ -665,10 +665,12 @@ function buildStageBackFeatures(root, mat, ceilingParent = root) {
     const lyNorm = cPos.getY(i) + 0.5; // [0 (bottom) .. 1 (top)]
     const worldZ = -lx; // after rotateY(+PI/2)
 
-    // Exact roof ceiling height at this worldZ (flat above bevelStartZ, sloped below)
+    // Exact symmetric roof ceiling height at this worldZ (flat between ±bevelStartZ, sloped outside)
+    const absZ = Math.abs(worldZ);
+    const bevelZ = Math.abs(HALL.bevelStartZ);
     let topY = HALL.height - 0.025;
-    if (worldZ < HALL.bevelStartZ) {
-      const t = (HALL.bevelStartZ - worldZ) / (HALL.bevelStartZ - -halfW);
+    if (absZ > bevelZ) {
+      const t = (absZ - bevelZ) / (halfW - bevelZ);
       topY = HALL.height - 0.025 - t * (HALL.height - HALL.eaveHeight);
     }
 
@@ -1946,13 +1948,14 @@ export const hall1Definition = {
       posZ: true,
       negZ: true,
       roof: true,
+      enabled: true,
     };
 
     return {
       root,
       lights,
       materials,
-      applyState({ stageDimmer = 1.0, houseDimmer = 0.0 }) {
+      applyState({ stageDimmer = 0.0, houseDimmer = 1.0 }) {
         const sLvl = Math.max(0, Math.min(1, stageDimmer));
         const hLvl = Math.max(0, Math.min(1, houseDimmer));
         const stageOn = sLvl > 0.002;
@@ -1990,14 +1993,14 @@ export const hall1Definition = {
 
         return { exposure, envIntensity };
       },
-      updateVisibility(camPos) {
-        const vis = computeCutawayVisibility(camPos, cutawayDims);
-        const reappeared =
-          (vis.negZ && !wallNegZ.visible) ||
-          (vis.posZ && !wallPosZ.visible) ||
-          (vis.posX && !wallPosX.visible) ||
-          (vis.negX && !wallNegX.visible) ||
-          (vis.roof && !roofGroup.visible);
+      updateVisibility(camPos, cutawayEnabled = true) {
+        const vis = computeCutawayVisibility(camPos, cutawayDims, cutawayEnabled);
+        const changed =
+          vis.negZ !== wallNegZ.visible ||
+          vis.posZ !== wallPosZ.visible ||
+          vis.posX !== wallPosX.visible ||
+          vis.negX !== wallNegX.visible ||
+          vis.roof !== roofGroup.visible;
 
         wallNegX.visible = vis.negX;
         wallPosX.visible = vis.posX;
@@ -2012,8 +2015,9 @@ export const hall1Definition = {
           posZ: vis.posZ,
           negZ: vis.negZ,
           roof: vis.roof,
+          enabled: Boolean(cutawayEnabled),
         };
-        return reappeared;
+        return changed;
       },
       getCutawayState() {
         return { ...lastCutawayState };

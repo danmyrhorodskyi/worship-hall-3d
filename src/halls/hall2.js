@@ -256,7 +256,13 @@ function buildAuditoriumHallScene() {
       roughness: 0.42,
       metalness: 0.12,
     }),
-    houseLightLens: new THREE.MeshStandardMaterial({
+    houseAudLens: new THREE.MeshStandardMaterial({
+      color: 0x55585c,
+      emissive: 0x000000,
+      emissiveIntensity: 0.0,
+      roughness: 0.22,
+    }),
+    houseStageLens: new THREE.MeshStandardMaterial({
       color: 0x55585c,
       emissive: 0x000000,
       emissiveIntensity: 0.0,
@@ -1514,7 +1520,7 @@ function buildHall2CeilingFixtures(root, mat) {
   const baffleGeo = new THREE.CylinderGeometry(0.096, 0.104, 0.018, 16);
   const lensGeo = new THREE.CircleGeometry(0.092, 16);
 
-  function addDownlight(x, ceilY, z) {
+  function addDownlight(x, ceilY, z, lensMat) {
     const trim = new THREE.Mesh(trimGeo, mat.downlightTrim);
     trim.position.set(x, ceilY - 0.009, z);
     ceilGroup.add(trim);
@@ -1523,7 +1529,7 @@ function buildHall2CeilingFixtures(root, mat) {
     baffle.position.set(x, ceilY - 0.012, z);
     ceilGroup.add(baffle);
 
-    const lens = new THREE.Mesh(lensGeo, mat.houseLightLens);
+    const lens = new THREE.Mesh(lensGeo, lensMat);
     lens.rotation.x = Math.PI / 2;
     lens.position.set(x, ceilY - 0.022, z);
     ceilGroup.add(lens);
@@ -1535,18 +1541,18 @@ function buildHall2CeilingFixtures(root, mat) {
   const audDownlights = [];
   for (const x of audRowsX) {
     for (const z of audColsZ) {
-      addDownlight(x, AH, z);
+      addDownlight(x, AH, z, mat.houseAudLens);
       audDownlights.push({ x, y: AH - 0.04, z });
     }
   }
 
-  // Backstage flush recessed work downlights (2 centered fixtures straddling backTrussX = -6.1)
-  const bsRowsX = [-7.6, -4.6];
-  const bsColsZ = [0];
+  // Stage / Backstage flush recessed LED downlights (2 x 3 = 6 fixtures matching auditorium columns, straddling backTrussX = -6.10)
+  const bsRowsX = [-7.85, -4.65];
+  const bsColsZ = [-2.85, 0, 2.85];
   const bsDownlights = [];
   for (const x of bsRowsX) {
     for (const z of bsColsZ) {
-      addDownlight(x, BH, z);
+      addDownlight(x, BH, z, mat.houseStageLens);
       bsDownlights.push({ x, y: BH - 0.04, z });
     }
   }
@@ -2185,8 +2191,8 @@ function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
   cutawayFill.castShadow = false;
   root.add(cutawayFill);
 
-  // 11 real downward smart RGB SpotLights aligned directly with every recessed ceiling LED downlight
-  const houseLights = [];
+  // 9 real downward smart RGB SpotLights for auditorium (3 x 3) + 6 for stage/backstage (2 x 3)
+  const houseAudLights = [];
   for (const dl of ceilingMeta.audDownlights) {
     const spot = new THREE.SpotLight(0xfff1dc, 18, 11.5, Math.PI / 2.65, 0.78, 1.55);
     spot.position.set(dl.x, dl.y, dl.z);
@@ -2195,17 +2201,18 @@ function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
     spot.userData.baseIntensity = 18;
     root.add(spot);
     root.add(spot.target);
-    houseLights.push(spot);
+    houseAudLights.push(spot);
   }
+  const houseStageLights = [];
   for (const dl of ceilingMeta.bsDownlights) {
-    const spot = new THREE.SpotLight(0xfff1dc, 24, 12.5, Math.PI / 2.65, 0.78, 1.55);
+    const spot = new THREE.SpotLight(0xfff1dc, 20, 12.5, Math.PI / 2.65, 0.78, 1.55);
     spot.position.set(dl.x, dl.y, dl.z);
     spot.target.position.set(dl.x, HALL2.stageHeight, dl.z);
     spot.castShadow = false;
-    spot.userData.baseIntensity = 24;
+    spot.userData.baseIntensity = 20;
     root.add(spot);
     root.add(spot.target);
-    houseLights.push(spot);
+    houseStageLights.push(spot);
   }
 
   // 4 individually addressable front-fill PAR 64 warm tungsten SpotLights positioned right at each nose tip
@@ -2259,7 +2266,8 @@ function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
     hemiLight,
     outdoorSun,
     cutawayFill,
-    houseLights,
+    houseAudLights,
+    houseStageLights,
     frontParLights,
     backLedLights,
     ledScreenLight,
@@ -2432,6 +2440,7 @@ export const hall2Definition = {
       posZ: true,
       negZ: true,
       roof: true,
+      enabled: true,
     };
 
     const cutawayDims = {
@@ -2496,15 +2505,15 @@ export const hall2Definition = {
       }
     }
 
-    function applyHouseLights(houseState, houseMult) {
-      const dim = Math.max(0, Math.min(1, houseState?.dimmer ?? 0));
-      const r = Math.max(0, Math.min(1, houseState?.r ?? 1.0));
-      const g = Math.max(0, Math.min(1, houseState?.g ?? 0.945));
-      const b = Math.max(0, Math.min(1, houseState?.b ?? 0.863));
+    function applyHouseGroup(spotList, lensMat, ch, houseMult) {
+      const dim = Math.max(0, Math.min(1, ch?.dimmer ?? 0));
+      const r = Math.max(0, Math.min(1, ch?.r ?? 1.0));
+      const g = Math.max(0, Math.min(1, ch?.g ?? 0.945));
+      const b = Math.max(0, Math.min(1, ch?.b ?? 0.863));
       _tmpRgbColor.setRGB(r, g, b, THREE.SRGBColorSpace);
       const active = dim > 0.002 && r + g + b > 0.003;
 
-      lights.houseLights.forEach((spot) => {
+      spotList.forEach((spot) => {
         spot.visible = active;
         if (active) {
           spot.color.copy(_tmpRgbColor);
@@ -2514,14 +2523,16 @@ export const hall2Definition = {
         }
       });
 
-      if (active) {
-        materials.houseLightLens.color.setHex(0xfffaf0);
-        materials.houseLightLens.emissive.copy(_tmpRgbColor);
-        materials.houseLightLens.emissiveIntensity = 0.35 + 2.25 * dim;
-      } else {
-        materials.houseLightLens.color.setHex(0x55585c);
-        materials.houseLightLens.emissive.setHex(0x000000);
-        materials.houseLightLens.emissiveIntensity = 0.0;
+      if (lensMat) {
+        if (active) {
+          lensMat.color.setHex(0xfffaf0);
+          lensMat.emissive.copy(_tmpRgbColor);
+          lensMat.emissiveIntensity = 0.35 + 2.25 * dim;
+        } else {
+          lensMat.color.setHex(0x55585c);
+          lensMat.emissive.setHex(0x000000);
+          lensMat.emissiveIntensity = 0.0;
+        }
       }
     }
 
@@ -2539,11 +2550,22 @@ export const hall2Definition = {
         const isBlackout = envMode === 'day_blackout';
         const isNight = envMode === 'night';
 
-        const frontPars = dmxState?.frontPars || [0.85, 0.85, 0.85, 0.85];
-        const backLeds = dmxState?.backLeds || BACK_PRESETS[1].leds;
-        const houseState = dmxState?.house || { dimmer: 0.0, r: 1.0, g: 0.945, b: 0.863 };
+        const frontPars = dmxState?.frontPars || [0, 0, 0, 0];
+        const backLeds = dmxState?.backLeds || BACK_PRESETS[0].leds;
+        const defaultHouseCh = { dimmer: 1.0, r: 1.0, g: 0.945, b: 0.863 };
+        const rawHouse = dmxState?.house;
+        const houseAud = rawHouse?.aud
+          ? rawHouse.aud
+          : typeof rawHouse?.dimmer === 'number'
+            ? rawHouse
+            : defaultHouseCh;
+        const houseStage = rawHouse?.stage
+          ? rawHouse.stage
+          : typeof rawHouse?.dimmer === 'number'
+            ? rawHouse
+            : defaultHouseCh;
 
-        // Compute continuous independent energy levels from all 3 lighting blocks
+        // Compute continuous independent energy levels from all lighting blocks
         const frontEnergy =
           frontPars.reduce((acc, v) => acc + Math.max(0, Math.min(1, v ?? 0)), 0) / 4;
         const backEnergy = dmxState?.activeChase
@@ -2557,7 +2579,16 @@ export const hall2Definition = {
               return acc + Math.max(0, Math.min(1, ch?.dimmer ?? 0)) * Math.min(1, peak);
             }, 0) / 6;
         const stageEnergy = Math.max(frontEnergy, backEnergy);
-        const houseEnergy = Math.max(0, Math.min(1, houseState.dimmer ?? 0));
+        const effHouseEnergy = (ch) => {
+          const sumRgb =
+            Math.max(0, Math.min(1, ch?.r ?? 1.0)) +
+            Math.max(0, Math.min(1, ch?.g ?? 0.945)) +
+            Math.max(0, Math.min(1, ch?.b ?? 0.863));
+          return sumRgb > 0.003 ? Math.max(0, Math.min(1, ch?.dimmer ?? 0)) : 0;
+        };
+        const houseAudEnergy = effHouseEnergy(houseAud);
+        const houseStageEnergy = effHouseEnergy(houseStage);
+        const houseEnergy = houseAudEnergy * 0.65 + houseStageEnergy * 0.35;
         const totalEnergy = Math.min(1, stageEnergy * 0.65 + houseEnergy * 0.75);
 
         // Smooth ambient exposure / fill blending without global mode lockouts
@@ -2637,8 +2668,9 @@ export const hall2Definition = {
           materials.foyerWall.emissiveIntensity = 0.28;
         }
 
-        // Apply all 3 independent lighting blocks
-        applyHouseLights(houseState, houseMult);
+        // Apply independent house light groups (auditorium & stage)
+        applyHouseGroup(lights.houseAudLights, materials.houseAudLens, houseAud, houseMult);
+        applyHouseGroup(lights.houseStageLights, materials.houseStageLens, houseStage, houseMult);
 
         for (let i = 0; i < 4; i++) {
           applyFrontPar(i, frontPars[i] ?? 0, parMult);
@@ -2745,14 +2777,14 @@ export const hall2Definition = {
           }
         }
       },
-      updateVisibility(camPos) {
-        const vis = computeCutawayVisibility(camPos, cutawayDims);
-        const reappeared =
-          (vis.negZ && !wallNegZ.visible) ||
-          (vis.posZ && !wallPosZ.visible) ||
-          (vis.posX && !wallPosX.visible) ||
-          (vis.negX && !wallNegX.visible) ||
-          (vis.roof && !roofGroup.visible);
+      updateVisibility(camPos, cutawayEnabled = true) {
+        const vis = computeCutawayVisibility(camPos, cutawayDims, cutawayEnabled);
+        const changed =
+          vis.negZ !== wallNegZ.visible ||
+          vis.posZ !== wallPosZ.visible ||
+          vis.posX !== wallPosX.visible ||
+          vis.negX !== wallNegX.visible ||
+          vis.roof !== roofGroup.visible;
 
         wallNegX.visible = vis.negX;
         wallPosX.visible = vis.posX;
@@ -2761,8 +2793,8 @@ export const hall2Definition = {
         roofGroup.visible = vis.roof;
 
         if (lights.cutawayFill) {
-          lights.cutawayFill.visible = !vis.inside;
-          if (!vis.inside) {
+          lights.cutawayFill.visible = cutawayEnabled && !vis.inside;
+          if (cutawayEnabled && !vis.inside) {
             lights.cutawayFill.position.set(vis.nx * 16, 15, vis.nz * 16);
           }
         }
@@ -2774,8 +2806,9 @@ export const hall2Definition = {
           posZ: vis.posZ,
           negZ: vis.negZ,
           roof: vis.roof,
+          enabled: Boolean(cutawayEnabled),
         };
-        return reappeared;
+        return changed;
       },
       getCutawayState() {
         return { ...lastCutawayState };

@@ -422,20 +422,20 @@ body {
 /* Control panel */
 .control-panel {
   position: fixed;
-  top: 72px;
+  top: 66px;
   right: 20px;
   z-index: 20;
   width: 284px;
-  max-height: calc(100vh - 120px);
+  max-height: calc(100vh - 84px);
   overflow-y: auto;
-  padding: 14px;
+  padding: 12px;
   border-radius: var(--radius-lg);
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
 }
 
@@ -449,11 +449,11 @@ body {
 .panel-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .panel-section + .panel-section {
-  padding-top: 12px;
+  padding-top: 9px;
   border-top: 1px solid rgba(214, 196, 171, 0.1);
 }
 
@@ -477,7 +477,7 @@ body {
   border: 1px solid rgba(214, 196, 171, 0.12);
   background: var(--surface-btn);
   color: var(--text-main);
-  padding: 7px 8px;
+  padding: 6px 8px;
   border-radius: var(--radius-md);
   font-size: 12px;
   font-weight: 500;
@@ -988,6 +988,10 @@ body {
   gap: 3px;
 }
 
+.fixture-selector-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .fixture-selector-7 {
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
@@ -1004,6 +1008,14 @@ body {
   cursor: pointer;
   text-align: center;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.fixture-chip-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 4px;
 }
 
 .fixture-chip:hover {
