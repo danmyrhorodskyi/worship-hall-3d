@@ -262,7 +262,7 @@ function buildAuditoriumHallScene() {
   const rigMeta = buildHall2TrussesAndLights(ceilingAttachments, materials);
 
   // 5. Floor-Standing 16:9 Modular LED Video Wall (stays visible on high top view)
-  const ledMeta = buildHall2LedScreen(root, materials);
+  const ledMeta = buildHall2LedScreen(root, materials, rigMeta);
 
   optimizeStaticMeshes(roofGroup, []);
 
@@ -1448,9 +1448,9 @@ function buildHall2TrussesAndLights(parent, mat) {
     swivel.add(headPivot);
   }
 
-  // 2. Backlight Aluminum Box Truss (X = -6.10, Y = 4.82, length 6.00m) hung from backstage ceiling (6.70m)
+  // 2. Backlight Aluminum Box Truss (X = -6.10, Y = 4.62, length 6.00m) hung from backstage ceiling (6.70m)
   const backTrussX = -6.1;
-  const backTrussY = 4.82;
+  const backTrussY = 4.62;
   const backTruss = createBoxTruss(
     rigGroup,
     backTrussX,
@@ -1523,17 +1523,18 @@ function buildHall2TrussesAndLights(parent, mat) {
   return { frontTrussX, frontTrussY, backTrussX, backTrussY };
 }
 
-function buildHall2LedScreen(root, mat) {
+function buildHall2LedScreen(root, mat, rigMeta) {
   const screenGroup = new THREE.Group();
   screenGroup.name = 'Hall2LedScreen16x9';
   root.add(screenGroup);
 
   const stageY = HALL2.stageHeight;
-  const screenX = -8.85;
+  const screenX = rigMeta.backTrussX; // Locked directly underneath the backlight truss (-6.10)
   const screenW = 4.8; // Exact 16:9 (4.80 x 2.70)
   const screenH = 2.7;
-  const screenBottomY = 1.5;
-  const screenCenterY = screenBottomY + screenH / 2; // 2.85
+  // Bezel outer height is screenH + 0.06, so bottom rests at stageY + 0.002 (1mm inside 1.053 wood top plane)
+  const screenBottomY = stageY + 0.032; // 1.082
+  const screenCenterY = screenBottomY + screenH / 2; // 2.432 (bezel top: 3.812)
 
   // Outer matte-black aluminum bezel frame & rear chassis
   const bezel = new THREE.Mesh(
@@ -1572,9 +1573,9 @@ function buildHall2LedScreen(root, mat) {
   ctrlBox.position.set(screenX - 0.1, screenBottomY + 0.55, 0);
   screenGroup.add(ctrlBox);
 
-  // 3 black steel ground-support riser columns on stage deck with outrigger feet & diagonal struts
-  const colX = -9.02;
-  const colTopY = 3.95;
+  // 3 black steel ground-support columns strictly behind the screen so front sits 100% flush to floor
+  const colX = screenX - 0.17;
+  const colTopY = screenBottomY + screenH - 0.22; // 3.562
   const colH = colTopY - stageY;
   for (const cz of [-1.85, 0, 1.85]) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.065, colH, 0.065), mat.darkMetal);
@@ -1582,15 +1583,23 @@ function buildHall2LedScreen(root, mat) {
     col.castShadow = true;
     screenGroup.add(col);
 
-    // Outrigger foot resting on stage deck
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.045, 0.12), mat.darkMetal);
-    foot.position.set(-9.1, stageY + 0.0225, cz);
+    // Outrigger foot resting on stage deck strictly behind bezel front (X in [screenX-0.66, screenX-0.04])
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.045, 0.12), mat.darkMetal);
+    foot.position.set(screenX - 0.35, stageY + 0.0225, cz);
     foot.castShadow = true;
     screenGroup.add(foot);
 
+    // Horizontal rear tie bars connecting column to cabinet back
+    for (const tieY of [stageY + 0.55, stageY + 2.15]) {
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.04), mat.darkMetal);
+      tie.position.set(screenX - 0.115, tieY, cz);
+      tie.castShadow = true;
+      screenGroup.add(tie);
+    }
+
     // Diagonal rear brace strut
     const braceP1 = new THREE.Vector3(colX, stageY + 1.05, cz);
-    const braceP2 = new THREE.Vector3(-9.4, stageY + 0.04, cz);
+    const braceP2 = new THREE.Vector3(screenX - 0.61, stageY + 0.04, cz);
     const bVec = new THREE.Vector3().subVectors(braceP2, braceP1);
     const brace = new THREE.Mesh(
       new THREE.BoxGeometry(0.036, bVec.length(), 0.036),
@@ -1605,7 +1614,7 @@ function buildHall2LedScreen(root, mat) {
   return { screenX, screenCenterY };
 }
 
-function buildHall2LightingRig(root, ceilingMeta, _rigMeta, ledMeta) {
+function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
   const hemiLight = new THREE.HemisphereLight(0xe4ece8, 0x262420, 0.5);
   root.add(hemiLight);
 
@@ -1673,7 +1682,7 @@ function buildHall2LightingRig(root, ceilingMeta, _rigMeta, ledMeta) {
   const backLedLights = [];
   for (const lz of [-1.5, 1.5]) {
     const spot = new THREE.SpotLight(0x94ccff, 78, 16, Math.PI / 2.8, 0.68, 1.35);
-    spot.position.set(-5.85, 4.55, lz);
+    spot.position.set(rigMeta.backTrussX + 0.25, rigMeta.backTrussY - 0.3, lz);
     spot.target.position.set(-2.2, 1.3, lz * 0.55);
     spot.userData.baseIntensity = 78;
     root.add(spot);
@@ -1683,7 +1692,7 @@ function buildHall2LightingRig(root, ceilingMeta, _rigMeta, ledMeta) {
 
   // Subtle cool-blue spill light emitted by the 16:9 LED video wall onto the wooden stage
   const ledScreenLight = new THREE.PointLight(0x5b8bc4, 12, 9.5, 1.6);
-  ledScreenLight.position.set(ledMeta.screenX + 1.85, ledMeta.screenCenterY - 0.75, 0);
+  ledScreenLight.position.set(ledMeta.screenX + 1.85, ledMeta.screenCenterY - 0.65, 0);
   ledScreenLight.userData.baseIntensity = 12;
   root.add(ledScreenLight);
 
@@ -1735,19 +1744,19 @@ export const hall2Definition = {
     stage_front: {
       label: 'Сцена и арка',
       pos: new THREE.Vector3(3.6, 2.15, 0.0),
-      target: new THREE.Vector3(-5.6, 2.45, 0.0),
+      target: new THREE.Vector3(-5.6, 2.55, 0.0),
       fov: 44,
     },
     truss: {
       label: 'Фермы и свет',
       pos: new THREE.Vector3(5.2, 3.9, 2.7),
-      target: new THREE.Vector3(-4.8, 3.85, -0.2),
+      target: new THREE.Vector3(-4.8, 3.65, -0.2),
       fov: 46,
     },
     backstage: {
       label: 'Закулисье',
-      pos: new THREE.Vector3(-2.5, 2.55, 2.15),
-      target: new THREE.Vector3(-7.8, 2.55, -2.2),
+      pos: new THREE.Vector3(-3.8, 2.7, 3.4),
+      target: new THREE.Vector3(-6.2, 2.55, -0.4),
       fov: 48,
     },
     top: {
