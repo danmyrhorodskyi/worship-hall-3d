@@ -5,7 +5,7 @@
   "description": "Interactive 3D architectural cutaway model of a modern hall",
   "type": "module",
   "scripts": {
-    "build": "bun build src/main.js --outfile=public/bundle.js --target=browser --minify",
+    "build": "bun build src/main.js --outfile=bundle.js --target=browser --minify",
     "start": "node server.js"
   },
   "dependencies": {

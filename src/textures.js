@@ -425,3 +425,521 @@ export function createSoftboxHoodTexture() {
 
   return configureTexture(canvas, 1, 1, true);
 }
+
+/**
+ * Aged pastel mint-green interior plaster for Hall 2 auditorium walls
+ */
+export function createMintPlasterTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(12041);
+
+  ctx.fillStyle = '#8ec3a6';
+  ctx.fillRect(0, 0, size, size);
+
+  // Seamless organic mottled sage/cream/damp patina patches
+  for (let i = 0; i < 110; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 34 + rand() * 110;
+    const pick = rand();
+    const innerColor =
+      pick < 0.36
+        ? 'rgba(164, 206, 180, 0.22)'
+        : pick < 0.68
+          ? 'rgba(104, 152, 128, 0.20)'
+          : pick < 0.88
+            ? 'rgba(196, 198, 176, 0.16)'
+            : 'rgba(128, 124, 108, 0.14)';
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const x = cx + ox;
+        const y = cy + oy;
+        if (x + r < 0 || x - r > size || y + r < 0 || y - r > size) continue;
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+        g.addColorStop(0, innerColor);
+        g.addColorStop(1, 'rgba(142, 195, 166, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Subtle horizontal old paint roller/seam lines
+  for (let y = 128; y < size; y += 128) {
+    ctx.fillStyle = 'rgba(72, 106, 86, 0.08)';
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  // Fine plaster speckle (direct ImageData blending)
+  const img = ctx.getImageData(0, 0, size, size);
+  const arr = img.data;
+  for (let i = 0; i < 16000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.48;
+    const sr = bright ? 236 : 58;
+    const sg = bright ? 242 : 76;
+    const sb = bright ? 228 : 64;
+    const a = bright ? 0.045 : 0.055;
+    const invA = 1 - a;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * size + (x + dx)) * 4;
+        arr[idx] = arr[idx] * invA + sr * a;
+        arr[idx + 1] = arr[idx + 1] * invA + sg * a;
+        arr[idx + 2] = arr[idx + 2] * invA + sb * a;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  return configureTexture(canvas, 1, 1, true);
+}
+
+/**
+ * Weathered backstage grey-beige raw lime/concrete plaster with subtle cracks & pockmarks
+ */
+export function createRawConcreteTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(22317);
+
+  ctx.fillStyle = '#8c8982';
+  ctx.fillRect(0, 0, size, size);
+
+  // Seamless damp/aged lime plaster mottling
+  for (let i = 0; i < 120; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 30 + rand() * 120;
+    const pick = rand();
+    const innerColor =
+      pick < 0.35
+        ? 'rgba(176, 170, 158, 0.22)'
+        : pick < 0.68
+          ? 'rgba(84, 80, 72, 0.24)'
+          : pick < 0.88
+            ? 'rgba(136, 122, 102, 0.18)'
+            : 'rgba(54, 52, 48, 0.22)';
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const x = cx + ox;
+        const y = cy + oy;
+        if (x + r < 0 || x - r > size || y + r < 0 || y - r > size) continue;
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+        g.addColorStop(0, innerColor);
+        g.addColorStop(1, 'rgba(140, 137, 130, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Single subtle irregular hairline crack so tiled backstage walls do not look striped
+  {
+    let x = 185 + rand() * 140;
+    let y = rand() * 70;
+    ctx.strokeStyle = 'rgba(54, 50, 46, 0.24)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    while (y < size - 60) {
+      y += 16 + rand() * 22;
+      x += (rand() - 0.5) * 14;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // Subtle masonry pits / anchor marks
+  for (let p = 0; p < 18; p++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const pr = 1.2 + rand() * 2.6;
+    ctx.fillStyle = rand() > 0.35 ? 'rgba(58, 54, 48, 0.28)' : 'rgba(168, 160, 144, 0.22)';
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Rough grain speckle
+  const img = ctx.getImageData(0, 0, size, size);
+  const arr = img.data;
+  for (let i = 0; i < 20000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.5;
+    const sr = bright ? 218 : 42;
+    const sg = bright ? 214 : 40;
+    const sb = bright ? 204 : 36;
+    const a = bright ? 0.055 : 0.075;
+    const invA = 1 - a;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * size + (x + dx)) * 4;
+        arr[idx] = arr[idx] * invA + sr * a;
+        arr[idx + 1] = arr[idx + 1] * invA + sg * a;
+        arr[idx + 2] = arr[idx + 2] * invA + sb * a;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  return configureTexture(canvas, 1, 1, true);
+}
+
+/**
+ * Off-white aged auditorium plaster ceiling with subtle water-stain patina & panel seams
+ */
+export function createAgedCeilingTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(33109);
+
+  ctx.fillStyle = '#dcdad2';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle sheet/panel joints
+  ctx.strokeStyle = 'rgba(130, 124, 112, 0.22)';
+  ctx.lineWidth = 1.5;
+  for (let i = 1; i < 4; i++) {
+    const pos = (i * size) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pos, 0);
+    ctx.lineTo(pos, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, pos);
+    ctx.lineTo(size, pos);
+    ctx.stroke();
+  }
+
+  // Faint warm tan water-stain rings & aged patches
+  for (let i = 0; i < 42; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 24 + rand() * 88;
+    const pick = rand();
+    const color =
+      pick < 0.45
+        ? 'rgba(176, 154, 122, 0.16)'
+        : pick < 0.78
+          ? 'rgba(154, 146, 134, 0.12)'
+          : 'rgba(242, 240, 232, 0.18)';
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(220, 218, 210, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fine matte plaster grain
+  const img = ctx.getImageData(0, 0, size, size);
+  const arr = img.data;
+  for (let i = 0; i < 12000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.5;
+    const sr = bright ? 250 : 140;
+    const sg = bright ? 248 : 134;
+    const sb = bright ? 240 : 124;
+    const a = bright ? 0.04 : 0.05;
+    const invA = 1 - a;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * size + (x + dx)) * 4;
+        arr[idx] = arr[idx] * invA + sr * a;
+        arr[idx + 1] = arr[idx + 1] * invA + sg * a;
+        arr[idx + 2] = arr[idx + 2] * invA + sb * a;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  return configureTexture(canvas, 2, 2, true);
+}
+
+/**
+ * Dark teal/pine-green painted tongue-and-groove timber boards for Hall 2 backstage ceiling
+ */
+export function createGreenTimberCeilingTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(44921);
+
+  ctx.fillStyle = '#1d453b';
+  ctx.fillRect(0, 0, size, size);
+
+  const plankH = 24;
+  for (let y = 0; y < size; y += plankH) {
+    const delta = (rand() - 0.5) * 18;
+    const r = Math.max(12, Math.min(48, Math.round(29 + delta * 0.6)));
+    const g = Math.max(38, Math.min(92, Math.round(69 + delta)));
+    const b = Math.max(32, Math.min(82, Math.round(59 + delta * 0.85)));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, y, size, plankH - 2);
+
+    // Subtle wood grain along each board
+    for (let s = 0; s < 5; s++) {
+      const sy = y + 2 + rand() * (plankH - 6);
+      ctx.strokeStyle = rand() > 0.5 ? 'rgba(10, 26, 22, 0.28)' : 'rgba(64, 118, 102, 0.16)';
+      ctx.lineWidth = 0.8 + rand() * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      ctx.lineTo(size, sy + (rand() - 0.5) * 2);
+      ctx.stroke();
+    }
+
+    // Dark tongue-and-groove recessed seam
+    ctx.fillStyle = 'rgba(8, 18, 15, 0.78)';
+    ctx.fillRect(0, y + plankH - 2, size, 2);
+    ctx.fillStyle = 'rgba(82, 134, 118, 0.16)';
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  return configureTexture(canvas, 3, 2, true);
+}
+
+/**
+ * Weathered natural brown-grey longitudinal wooden floorboards for Hall 2 auditorium floor
+ */
+export function createWoodFloorboardsTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(55081);
+
+  ctx.fillStyle = '#7b6a56';
+  ctx.fillRect(0, 0, size, size);
+
+  const boardCount = 16;
+  const boardW = size / boardCount;
+  for (let i = 0; i < boardCount; i++) {
+    const bx = i * boardW;
+    const tone = (rand() - 0.5) * 28;
+    const r = Math.max(76, Math.min(162, Math.round(123 + tone)));
+    const g = Math.max(66, Math.min(144, Math.round(106 + tone * 0.88)));
+    const b = Math.max(52, Math.min(122, Math.round(86 + tone * 0.72)));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(bx, 0, boardW - 1.5, size);
+
+    // Subtle transverse plank butt joint
+    const jointY = Math.floor(rand() * size);
+    ctx.fillStyle = 'rgba(34, 26, 20, 0.5)';
+    ctx.fillRect(bx, jointY, boardW, 1.5);
+
+    // Longitudinal grain streaks
+    for (let s = 0; s < 10; s++) {
+      const sx = bx + 2 + rand() * (boardW - 5);
+      ctx.strokeStyle = rand() > 0.45 ? 'rgba(48, 38, 28, 0.2)' : 'rgba(182, 162, 134, 0.14)';
+      ctx.lineWidth = 0.8 + rand() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.bezierCurveTo(
+        sx + (rand() - 0.5) * 4,
+        size * 0.33,
+        sx + (rand() - 0.5) * 4,
+        size * 0.66,
+        sx + (rand() - 0.5) * 3,
+        size
+      );
+      ctx.stroke();
+    }
+
+    // Dark vertical board seam
+    ctx.fillStyle = 'rgba(30, 24, 18, 0.65)';
+    ctx.fillRect(bx + boardW - 1.5, 0, 1.5, size);
+  }
+
+  return configureTexture(canvas, 4, 3, true);
+}
+
+/**
+ * Matte dark charcoal-black stage felt/carpet so apron & 6 steps catch soft light cleanly
+ */
+export function createBlackCarpetTexture() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const rand = createRng(66103);
+
+  ctx.fillStyle = '#171819';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 48; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 30 + rand() * 80;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, rand() > 0.5 ? 'rgba(42, 44, 46, 0.16)' : 'rgba(8, 9, 10, 0.22)');
+    g.addColorStop(1, 'rgba(23, 24, 25, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const colorData = ctx.getImageData(0, 0, size, size);
+  const bumpData = bctx.getImageData(0, 0, size, size);
+  const cArr = colorData.data;
+  const bArr = bumpData.data;
+  for (let i = 0; i < 20000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const v = rand();
+    const lighter = v > 0.5;
+    const sr = lighter ? 48 : 8;
+    const sg = lighter ? 50 : 9;
+    const sb = lighter ? 52 : 10;
+    const a = lighter ? 0.18 : 0.22;
+    const invA = 1 - a;
+    const bv = Math.floor(88 + v * 84);
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = ((y + dy) * size + (x + dx)) * 4;
+        cArr[idx] = cArr[idx] * invA + sr * a;
+        cArr[idx + 1] = cArr[idx + 1] * invA + sg * a;
+        cArr[idx + 2] = cArr[idx + 2] * invA + sb * a;
+        bArr[idx] = bv;
+        bArr[idx + 1] = bv;
+        bArr[idx + 2] = bv;
+      }
+    }
+  }
+  ctx.putImageData(colorData, 0, 0);
+  bctx.putImageData(bumpData, 0, 0);
+
+  return {
+    map: configureTexture(colorCanvas, 4, 3, true),
+    bumpMap: configureTexture(bumpCanvas, 6, 4, false),
+  };
+}
+
+/**
+ * Dense dark-olive / forest-green foliage hedge texture for the freestanding stage backdrop
+ */
+export function createFoliageTexture() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const rand = createRng(77419);
+
+  ctx.fillStyle = '#162210';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#404040';
+  bctx.fillRect(0, 0, size, size);
+
+  const palette = ['#24391a', '#334d23', '#43612b', '#1c2d14'];
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 4 + rand() * 11;
+    const ry = 2.2 + rand() * 5.2;
+    const angle = rand() * Math.PI * 2;
+    const col = palette[Math.floor(rand() * palette.length)];
+    const bv = Math.floor(110 + rand() * 135);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    bctx.save();
+    bctx.translate(x, y);
+    bctx.rotate(angle);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.beginPath();
+    bctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.restore();
+  }
+
+  return {
+    map: configureTexture(colorCanvas, 1, 1, true),
+    bumpMap: configureTexture(bumpCanvas, 1, 1, false),
+  };
+}
+
+/**
+ * Rich varnished dark walnut/mahogany wood for the upright piano, booth paneling, and benches
+ */
+export function createDarkWoodTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(88771);
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#4d2a18');
+  grad.addColorStop(0.5, '#5e341e');
+  grad.addColorStop(1, '#3e2012');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y += 2) {
+    const waveFreq = 0.006 + rand() * 0.004;
+    const waveAmp = 1.5 + rand() * 4;
+    const phase = rand() * Math.PI * 2;
+    const dark = rand() > 0.45;
+    const alpha = 0.07 + rand() * 0.14;
+    ctx.strokeStyle = dark ? `rgba(22, 9, 4, ${alpha})` : `rgba(132, 76, 40, ${alpha})`;
+    ctx.lineWidth = 1 + rand() * 1.8;
+    ctx.beginPath();
+    for (let x = 0; x <= size; x += 24) {
+      const yy = y + Math.sin(x * waveFreq + phase) * waveAmp;
+      if (x === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+
+  return configureTexture(canvas, 1, 1, true);
+}
+

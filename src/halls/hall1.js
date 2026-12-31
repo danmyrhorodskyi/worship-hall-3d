@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { disposeObject3D, optimizeStaticMeshes } from '../utils/optimize.js';
 import {
   createBirchPlywoodTextures,
   createCarpetTextures,
@@ -8,7 +8,7 @@ import {
   createSoftboxHoodTexture,
   createSpeakerGrilleTexture,
   createStudioFloorTexture,
-} from './textures.js';
+} from '../textures.js';
 
 /**
  * Hall interior dimensions (meters)
@@ -1732,7 +1732,7 @@ function buildSeatingPews(root, mat) {
 function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowParts) {
   // Subtle ambient hemisphere fill so dark charcoal plaster & green carpet stay rich, never pure crushed black
   const hemiLight = new THREE.HemisphereLight(0xdce6e0, 0x1e2620, 0.42);
-  scene.add(hemiLight);
+  root.add(hemiLight);
 
   // Studio key directional light from upper front-left illuminating the pale birch cutaway shell & plinth
   const studioKey = new THREE.DirectionalLight(0xfff4e6, 1.35);
@@ -1747,12 +1747,12 @@ function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowPart
   studioKey.shadow.camera.bottom = -9.5;
   studioKey.shadow.bias = -0.0004;
   studioKey.shadow.normalBias = 0.025;
-  scene.add(studioKey);
+  root.add(studioKey);
 
   // Subtle cool rim directional light from rear-right to separate the outer birch edges from the dark backdrop
   const studioRim = new THREE.DirectionalLight(0xcbd8e4, 0.36);
   studioRim.position.set(-8.0, 6.5, -9.0);
-  scene.add(studioRim);
+  root.add(studioRim);
 
   // Two real SpotLights emitted from the two truss softboxes converging on the center of the stage
   const softboxLights = [];
@@ -1823,129 +1823,155 @@ function buildLightingRig(scene, root, softboxParts, ceilingParts, crossGlowPart
   };
 }
 
-function optimizeStaticMeshes(root, excludeRoots = []) {
-  root.updateMatrixWorld(true);
+export const hall1Definition = {
+  id: 'hall-1',
+  name: 'Камерный зал',
+  shortName: 'Зал 1',
+  subtitle: 'Архитектурный разрез · масштаб 1:1',
+  meta: '10.8×6.5×3.6 м · сцена, ферма, скамьи',
+  badge: '01',
+  iconType: 'chamber',
+  fogDensity: 0.022,
+  controls: {
+    minDistance: 1.6,
+    maxDistance: 28,
+  },
+  defaultPreset: 'hero',
+  cameraPresets: {
+    // Matches the exact 3/4 architectural studio cutaway angle of the reference photo
+    hero: {
+      label: 'Как на фото',
+      pos: new THREE.Vector3(12.2, 3.05, 11.9),
+      target: new THREE.Vector3(-0.2, 1.38, -0.25),
+      fov: 33,
+    },
+    // Rear general broadcast camera capturing the full stage + overhead truss with minimal margin
+    wide_rear: {
+      label: 'Камера сзади',
+      pos: new THREE.Vector3(4.85, 1.86, 0.0),
+      target: new THREE.Vector3(-3.4, 1.82, 0.0),
+      fov: 38,
+    },
+    // Right-wall camera a few meters from the stage edge into the hall at stage performer eye level (~2.0m)
+    right_wall: {
+      label: 'Правая стена',
+      pos: new THREE.Vector3(2.45, 1.98, -2.94),
+      target: new THREE.Vector3(-3.65, 1.78, 0.12),
+      fov: 45,
+    },
+    stage: {
+      label: 'Сцена',
+      pos: new THREE.Vector3(2.8, 1.88, 2.55),
+      target: new THREE.Vector3(-4.1, 1.65, 0.0),
+      fov: 35,
+    },
+    truss: {
+      label: 'Ферма и свет',
+      pos: new THREE.Vector3(2.65, 2.88, 1.55),
+      target: new THREE.Vector3(-1.15, 3.08, 0.0),
+      fov: 38,
+    },
+    top: {
+      label: 'Вид сверху',
+      pos: new THREE.Vector3(1.5, 13.0, 5.4),
+      target: new THREE.Vector3(-0.3, 0.5, 0.0),
+      fov: 33,
+    },
+    // Clean longitudinal architectural side cutaway of the entire hall from the open +Z side
+    side_cutaway: {
+      label: 'Разрез сбоку',
+      fullWidth: true,
+      pos: new THREE.Vector3(0.0, 1.82, 18.0),
+      target: new THREE.Vector3(0.0, 1.66, 0.0),
+      fov: 28,
+    },
+  },
+  moods: {
+    studio: {
+      exposure: 1.08,
+      envIntensity: 0.34,
+      hemi: 0.44,
+      studioKey: 1.38,
+      studioRim: 0.38,
+      softboxMult: 1.0,
+      ceilingMult: 1.0,
+      crossMult: 1.0,
+    },
+    worship: {
+      exposure: 0.98,
+      envIntensity: 0.18,
+      hemi: 0.2,
+      studioKey: 0.58,
+      studioRim: 0.24,
+      softboxMult: 1.45,
+      ceilingMult: 0.28,
+      crossMult: 1.8,
+    },
+    inspect: {
+      exposure: 1.28,
+      envIntensity: 0.62,
+      hemi: 0.82,
+      studioKey: 1.95,
+      studioRim: 0.72,
+      softboxMult: 1.15,
+      ceilingMult: 1.35,
+      crossMult: 1.1,
+    },
+  },
+  toggles: [
+    { key: 'ceiling', label: 'Потолочные LED-лампы', defaultValue: false },
+    { key: 'softboxes', label: 'Софтбоксы сцены', defaultValue: true },
+    { key: 'crossGlow', label: 'Подсветка креста', defaultValue: true },
+  ],
+  build(scene) {
+    const built = buildWorshipHallScene(scene);
+    const { root, lights, materials, leftWallGroup } = built;
 
-  const excludeSet = new Set();
-  for (const ex of excludeRoots) {
-    if (!ex) continue;
-    ex.traverse((obj) => excludeSet.add(obj));
-  }
+    return {
+      root,
+      lights,
+      materials,
+      applyLighting(moodCfg, toggleState) {
+        const ceilingEnabled = Boolean(toggleState.ceiling);
+        const softboxesEnabled = Boolean(toggleState.softboxes);
+        const crossGlowEnabled = Boolean(toggleState.crossGlow);
 
-  const buckets = new Map();
-  root.traverse((obj) => {
-    if (!obj.isMesh || excludeSet.has(obj)) return;
-    if (Array.isArray(obj.material)) return;
-    if (obj.matrixWorld.determinant() < 0) return;
+        lights.hemiLight.intensity = moodCfg.hemi;
+        lights.studioKey.intensity = moodCfg.studioKey;
+        lights.studioRim.intensity = moodCfg.studioRim;
 
-    const key = `${obj.material.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}`;
-    let bucket = buckets.get(key);
-    if (!bucket) {
-      bucket = {
-        material: obj.material,
-        castShadow: obj.castShadow,
-        receiveShadow: obj.receiveShadow,
-        meshes: [],
-      };
-      buckets.set(key, bucket);
-    }
-    bucket.meshes.push(obj);
-  });
+        lights.softboxLights.forEach((spot) => {
+          const base = spot.userData.baseIntensity || 44;
+          spot.visible = softboxesEnabled;
+          spot.intensity = softboxesEnabled ? base * moodCfg.softboxMult : 0;
+        });
+        materials.softboxDiffuser.emissiveIntensity = softboxesEnabled
+          ? 2.2 * moodCfg.softboxMult
+          : 0.04;
 
-  const mergedGroup = new THREE.Group();
-  mergedGroup.name = 'MergedStaticGeometry';
-  root.add(mergedGroup);
+        lights.ceilingLights.forEach((pt) => {
+          pt.visible = ceilingEnabled;
+          pt.intensity = ceilingEnabled ? pt.userData.baseIntensity * moodCfg.ceilingMult : 0;
+        });
+        materials.ledTube.emissiveIntensity = ceilingEnabled
+          ? 3.4 * Math.max(0.45, moodCfg.ceilingMult)
+          : 0.06;
 
-  const removedGeometries = new Set();
-
-  for (const bucket of buckets.values()) {
-    if (bucket.meshes.length < 2) continue;
-
-    const tempGeos = [];
-    let canMerge = true;
-
-    for (const mesh of bucket.meshes) {
-      if (!mesh.geometry || !mesh.geometry.attributes?.position) {
-        canMerge = false;
-        break;
-      }
-      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-      if (!g.attributes.normal) {
-        g.computeVertexNormals();
-      }
-      if (!g.attributes.uv) {
-        g.setAttribute(
-          'uv',
-          new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)
-        );
-      }
-      for (const attrName of Object.keys(g.attributes)) {
-        if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
-          g.deleteAttribute(attrName);
+        lights.crossLight.visible = crossGlowEnabled;
+        lights.crossLight.intensity = crossGlowEnabled ? 2.8 * moodCfg.crossMult : 0;
+        materials.crossGlow.emissiveIntensity = crossGlowEnabled ? 0.9 * moodCfg.crossMult : 0.0;
+      },
+      updateVisibility(camPos) {
+        if (leftWallGroup) {
+          leftWallGroup.visible =
+            camPos.z < HALL.width / 2 - 0.02 &&
+            camPos.x < HALL.length / 2 + 0.15 &&
+            camPos.y < HALL.height + 0.1;
         }
-      }
-      g.morphAttributes = {};
-      g.applyMatrix4(mesh.matrixWorld);
-      tempGeos.push(g);
-    }
-
-    if (!canMerge || tempGeos.length < 2) {
-      for (const g of tempGeos) g.dispose();
-      continue;
-    }
-
-    const merged = mergeGeometries(tempGeos, false);
-    for (const g of tempGeos) g.dispose();
-
-    if (!merged) continue;
-
-    const mergedMesh = new THREE.Mesh(merged, bucket.material);
-    mergedMesh.castShadow = bucket.castShadow;
-    mergedMesh.receiveShadow = bucket.receiveShadow;
-    mergedGroup.add(mergedMesh);
-
-    for (const mesh of bucket.meshes) {
-      mesh.parent?.remove(mesh);
-      removedGeometries.add(mesh.geometry);
-    }
-  }
-
-  // Dispose only geometries no longer referenced by any remaining mesh
-  const keptGeometries = new Set();
-  root.traverse((obj) => {
-    if (obj.isMesh && obj.geometry) {
-      keptGeometries.add(obj.geometry);
-    }
-  });
-  for (const geo of removedGeometries) {
-    if (!keptGeometries.has(geo)) {
-      geo.dispose();
-    }
-  }
-
-  // Prune empty non-excluded groups bottom-up
-  function pruneEmptyGroups(node) {
-    if (!node.children || node.children.length === 0) return;
-    for (let i = node.children.length - 1; i >= 0; i--) {
-      const child = node.children[i];
-      pruneEmptyGroups(child);
-      if (
-        child.isGroup &&
-        child !== mergedGroup &&
-        !excludeSet.has(child) &&
-        child.children.length === 0
-      ) {
-        node.remove(child);
-      }
-    }
-  }
-  pruneEmptyGroups(root);
-
-  // Freeze matrices on static meshes and groups
-  root.updateMatrixWorld(true);
-  root.traverse((obj) => {
-    if (obj.isMesh || obj.isGroup) {
-      obj.matrixAutoUpdate = false;
-    }
-  });
-}
+      },
+      dispose() {
+        disposeObject3D(root);
+      },
+    };
+  },
+};

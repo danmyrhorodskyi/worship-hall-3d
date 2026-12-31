@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Архитектурная 3D-модель зала</title>
-  <meta name="description" content="Интерактивная 3D-модель архитектурного разреза зала со сценой, светом, акустикой и деревянными скамьями." />
-  <link rel="stylesheet" href="./styles.css?v=20261221-perf" />
+  <title>Архитектурные 3D-модели залов</title>
+  <meta name="description" content="Интерактивные 3D-модели архитектурных разрезов залов: выбор зала, ракурсы камеры, сценарии света и переключение элементов." />
+  <link rel="stylesheet" href="./styles.css?v=20261231-halls" />
 </head>
 <body>
   <main class="viewport-root">
@@ -20,15 +20,40 @@
     </div>
 
     <header class="hud-header" id="hud-header">
-      <div class="brand-block">
-        <h1>Макет зала</h1>
-        <p class="subtitle">Архитектурный разрез · масштаб 1:1</p>
+      <div class="hall-switcher" id="hall-switcher">
+        <button
+          type="button"
+          id="btn-hall-menu"
+          class="brand-block hall-trigger"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="hall-menu"
+          title="Выбрать другой зал"
+        >
+          <div class="hall-trigger-text">
+            <h1 id="hall-title">Камерный зал</h1>
+            <p class="subtitle" id="hall-subtitle">Архитектурный разрез · масштаб 1:1</p>
+          </div>
+          <span class="hall-trigger-badge">
+            <span id="hall-count-label">Залы · 2</span>
+            <span class="hall-chevron" aria-hidden="true">▾</span>
+          </span>
+        </button>
+
+        <nav id="hall-menu" class="hall-menu is-closed" role="menu" aria-label="Выбор зала">
+          <div class="hall-menu-header">
+            <span class="section-label">Выбор зала</span>
+            <span class="hall-menu-count" id="hall-menu-count">2</span>
+          </div>
+          <div id="hall-menu-list" class="hall-menu-list"></div>
+        </nav>
       </div>
+
       <div class="header-actions">
         <button type="button" id="btn-toggle-panel" class="icon-btn" title="Скрыть или показать панель управления" aria-expanded="true">
           <span class="btn-label">Управление</span>
         </button>
-        <button type="button" id="btn-reset" class="icon-btn" title="Сбросить ракурс (как на фото)">
+        <button type="button" id="btn-reset" class="icon-btn" title="Сбросить ракурс">
           <span class="btn-label">Сброс</span>
         </button>
       </div>
@@ -37,15 +62,7 @@
     <aside class="control-panel" id="control-panel" aria-label="Настройки 3D-просмотра">
       <section class="panel-section">
         <h2 class="section-label">Ракурс камеры</h2>
-        <div class="preset-grid" role="group" aria-label="Пресеты камеры">
-          <button type="button" class="chip active" data-camera="hero">Как на фото</button>
-          <button type="button" class="chip" data-camera="wide_rear">Камера сзади</button>
-          <button type="button" class="chip" data-camera="right_wall">Правая стена</button>
-          <button type="button" class="chip" data-camera="stage">Сцена</button>
-          <button type="button" class="chip" data-camera="truss">Ферма и свет</button>
-          <button type="button" class="chip" data-camera="top">Вид сверху</button>
-          <button type="button" class="chip" data-camera="side_cutaway" style="grid-column: 1 / -1">Разрез сбоку</button>
-        </div>
+        <div class="preset-grid" id="camera-preset-grid" role="group" aria-label="Пресеты камеры"></div>
       </section>
 
       <section class="panel-section">
@@ -60,21 +77,7 @@
       <section class="panel-section">
         <h2 class="section-label">Элементы</h2>
         <div class="toggle-list">
-          <label class="toggle-row">
-            <span>Потолочные LED-лампы</span>
-            <input type="checkbox" id="toggle-ceiling" />
-            <span class="switch" aria-hidden="true"></span>
-          </label>
-          <label class="toggle-row">
-            <span>Софтбоксы сцены</span>
-            <input type="checkbox" id="toggle-softboxes" checked />
-            <span class="switch" aria-hidden="true"></span>
-          </label>
-          <label class="toggle-row">
-            <span>Подсветка креста</span>
-            <input type="checkbox" id="toggle-cross-glow" checked />
-            <span class="switch" aria-hidden="true"></span>
-          </label>
+          <div id="hall-toggle-list" class="hall-toggle-list"></div>
           <label class="toggle-row">
             <span>Плавное вращение</span>
             <input type="checkbox" id="toggle-autorotate" />
@@ -97,6 +100,6 @@
     <div id="error-banner" class="error-banner hidden" role="alert"></div>
   </main>
 
-  <script type="module" src="./bundle.js?v=20261221-perf"></script>
+  <script type="module" src="./bundle.js?v=20261231-halls"></script>
 </body>
 </html>
