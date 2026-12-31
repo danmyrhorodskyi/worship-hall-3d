@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Архитектурные 3D-модели залов</title>
   <meta name="description" content="Интерактивные 3D-модели архитектурных разрезов залов: выбор зала, ракурсы камеры, сценарии света и переключение элементов." />
-  <link rel="stylesheet" href="./styles.css?v=20261231-hall2-house-groups-cutaway" />
+  <link rel="stylesheet" href="./styles.css?v=20261231-hall2-section-all-off" />
 </head>
 <body>
   <main class="viewport-root">
@@ -96,7 +96,7 @@
             <span class="tab-dot" id="dot-back" aria-hidden="true"></span><span>Контровой</span>
           </button>
           <button type="button" class="seg-btn seg-btn-dot active" role="tab" data-dmx-tab="house" aria-selected="true">
-            <span class="tab-dot is-on" id="dot-house" aria-hidden="true"></span><span>Дежурный</span>
+            <span class="tab-dot" id="dot-house" aria-hidden="true"></span><span>Дежурный</span>
           </button>
         </div>
 
@@ -165,14 +165,14 @@
           </div>
           <div class="dmx-sublabel">Яркость (пресеты)</div>
           <div class="preset-grid preset-grid-3" id="house-dim-presets">
-            <button type="button" class="chip" data-house-dim="0">Выкл</button>
+            <button type="button" class="chip active" data-house-dim="0">Выкл</button>
             <button type="button" class="chip" data-house-dim="0.35">Приглуш.</button>
-            <button type="button" class="chip active" data-house-dim="1">Полный</button>
+            <button type="button" class="chip" data-house-dim="1">Полный</button>
           </div>
           <label class="dmx-slider-row">
             <span class="dmx-ch-tag">DIM</span>
-            <input type="range" id="slider-house-dim" class="dmx-slider" min="0" max="100" value="100" />
-            <span id="val-house-dim" class="dmx-val">100%</span>
+            <input type="range" id="slider-house-dim" class="dmx-slider" min="0" max="100" value="0" />
+            <span id="val-house-dim" class="dmx-val">0%</span>
           </label>
           <div class="dmx-sublabel">Цвет RGB (без эффектов)</div>
           <div class="swatch-grid" id="house-color-presets" role="group" aria-label="Пресеты цвета дежурного света"></div>
@@ -215,14 +215,14 @@
         <div class="simple-light-group">
           <div class="dmx-sublabel">Дежурный (потолок)</div>
           <div class="preset-grid preset-grid-3" id="simple-house-presets">
-            <button type="button" class="chip" data-simple-house="0">Выкл</button>
+            <button type="button" class="chip active" data-simple-house="0">Выкл</button>
             <button type="button" class="chip" data-simple-house="0.5">50%</button>
-            <button type="button" class="chip active" data-simple-house="1">100%</button>
+            <button type="button" class="chip" data-simple-house="1">100%</button>
           </div>
           <label class="dmx-slider-row">
             <span class="dmx-ch-tag">DIM</span>
-            <input type="range" id="slider-simple-house" class="dmx-slider" min="0" max="100" value="100" />
-            <span id="val-simple-house" class="dmx-val">100%</span>
+            <input type="range" id="slider-simple-house" class="dmx-slider" min="0" max="100" value="0" />
+            <span id="val-simple-house" class="dmx-val">0%</span>
           </label>
         </div>
       </section>
@@ -328,6 +328,6 @@
     <div id="error-banner" class="error-banner hidden" role="alert"></div>
   </main>
 
-  <script type="module" src="./bundle.js?v=20261231-hall2-house-groups-cutaway"></script>
+  <script type="module" src="./bundle.js?v=20261231-hall2-section-all-off"></script>
 </body>
 </html>

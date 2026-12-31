@@ -2309,9 +2309,17 @@ export const hall2Definition = {
   cameraPresets: {
     hero: {
       label: '3D-модель',
+      orbit: true,
       pos: new THREE.Vector3(22.0, 5.1, 21.5),
       target: new THREE.Vector3(0.8, 2.35, -0.35),
       fov: 34,
+    },
+    section: {
+      label: 'Разрез',
+      orbit: true,
+      pos: new THREE.Vector3(3.4, 3.1, 43.5),
+      target: new THREE.Vector3(3.4, 3.1, 0.0),
+      fov: 28,
     },
     cam1: {
       label: 'Камера 1',
@@ -2552,7 +2560,7 @@ export const hall2Definition = {
 
         const frontPars = dmxState?.frontPars || [0, 0, 0, 0];
         const backLeds = dmxState?.backLeds || BACK_PRESETS[0].leds;
-        const defaultHouseCh = { dimmer: 1.0, r: 1.0, g: 0.945, b: 0.863 };
+        const defaultHouseCh = { dimmer: 0.0, r: 1.0, g: 0.945, b: 0.863 };
         const rawHouse = dmxState?.house;
         const houseAud = rawHouse?.aud
           ? rawHouse.aud
@@ -2777,8 +2785,8 @@ export const hall2Definition = {
           }
         }
       },
-      updateVisibility(camPos, cutawayEnabled = true) {
-        const vis = computeCutawayVisibility(camPos, cutawayDims, cutawayEnabled);
+      updateVisibility(camPos) {
+        const vis = computeCutawayVisibility(camPos, cutawayDims, true);
         const changed =
           vis.negZ !== wallNegZ.visible ||
           vis.posZ !== wallPosZ.visible ||
@@ -2793,8 +2801,8 @@ export const hall2Definition = {
         roofGroup.visible = vis.roof;
 
         if (lights.cutawayFill) {
-          lights.cutawayFill.visible = cutawayEnabled && !vis.inside;
-          if (cutawayEnabled && !vis.inside) {
+          lights.cutawayFill.visible = !vis.inside;
+          if (!vis.inside) {
             lights.cutawayFill.position.set(vis.nx * 16, 15, vis.nz * 16);
           }
         }
@@ -2806,7 +2814,7 @@ export const hall2Definition = {
           posZ: vis.posZ,
           negZ: vis.negZ,
           roof: vis.roof,
-          enabled: Boolean(cutawayEnabled),
+          enabled: true,
         };
         return changed;
       },

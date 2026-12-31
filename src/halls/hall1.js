@@ -1840,15 +1840,23 @@ export const hall1Definition = {
   },
   controls: {
     minDistance: 0.8,
-    maxDistance: 28,
+    maxDistance: 34,
   },
   defaultPreset: 'hero',
   cameraPresets: {
     hero: {
       label: '3D-модель',
+      orbit: true,
       pos: new THREE.Vector3(12.2, 2.55, 11.9),
       target: new THREE.Vector3(-0.2, 1.32, -0.25),
       fov: 33,
+    },
+    section: {
+      label: 'Разрез',
+      orbit: true,
+      pos: new THREE.Vector3(1.9, 1.75, 25.5),
+      target: new THREE.Vector3(1.9, 1.75, 0.0),
+      fov: 28,
     },
     cam1: {
       label: 'Камера 1',
@@ -1955,17 +1963,17 @@ export const hall1Definition = {
       root,
       lights,
       materials,
-      applyState({ stageDimmer = 0.0, houseDimmer = 1.0 }) {
+      applyState({ stageDimmer = 0.0, houseDimmer = 0.0 }) {
         const sLvl = Math.max(0, Math.min(1, stageDimmer));
         const hLvl = Math.max(0, Math.min(1, houseDimmer));
         const stageOn = sLvl > 0.002;
         const houseOn = hLvl > 0.002;
 
         const exposure = 0.98 + hLvl * 0.14;
-        const envIntensity = 0.2 + hLvl * 0.24;
-        const hemi = 0.22 + hLvl * 0.36;
-        const studioKey = 0.65 + hLvl * 0.78 + (1 - hLvl) * 0.18 * sLvl;
-        const studioRim = 0.26 + hLvl * 0.18;
+        const envIntensity = 0.32 + hLvl * 0.16;
+        const hemi = 0.44 + hLvl * 0.24;
+        const studioKey = 1.05 + hLvl * 0.45 + (1 - hLvl) * 0.15 * sLvl;
+        const studioRim = 0.38 + hLvl * 0.14;
         const softboxMult = 1.45 - hLvl * 0.42;
         const ceilingMult = 1.32 - sLvl * 0.24;
         const crossMult = 1.65 - hLvl * 0.55;
@@ -1993,8 +2001,8 @@ export const hall1Definition = {
 
         return { exposure, envIntensity };
       },
-      updateVisibility(camPos, cutawayEnabled = true) {
-        const vis = computeCutawayVisibility(camPos, cutawayDims, cutawayEnabled);
+      updateVisibility(camPos) {
+        const vis = computeCutawayVisibility(camPos, cutawayDims, true);
         const changed =
           vis.negZ !== wallNegZ.visible ||
           vis.posZ !== wallPosZ.visible ||
@@ -2015,7 +2023,7 @@ export const hall1Definition = {
           posZ: vis.posZ,
           negZ: vis.negZ,
           roof: vis.roof,
-          enabled: Boolean(cutawayEnabled),
+          enabled: true,
         };
         return changed;
       },

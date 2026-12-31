@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-hall2-house-groups-cutaway';
+const CACHE_VER = '20261231-hall2-section-all-off';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -142,13 +142,13 @@ function createDefaultDmxState(hallDef) {
       : Array.from({ length: 6 }, () => ({ dimmer: 0.0, r: 0, g: 0, b: 0, w: 1.0 })),
     house: {
       aud: {
-        dimmer: 1.0,
+        dimmer: 0.0,
         r: warmHouse.r,
         g: warmHouse.g,
         b: warmHouse.b,
       },
       stage: {
-        dimmer: 1.0,
+        dimmer: 0.0,
         r: warmHouse.r,
         g: warmHouse.g,
         b: warmHouse.b,
@@ -160,7 +160,7 @@ function createDefaultDmxState(hallDef) {
 function createDefaultSimpleLightState() {
   return {
     stageDimmer: 0.0,
-    houseDimmer: 1.0,
+    houseDimmer: 0.0,
   };
 }
 
@@ -308,7 +308,7 @@ function init() {
   controls.rotateSpeed = 0.72;
   controls.zoomSpeed = 0.85;
   controls.panSpeed = 0.7;
-  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.maxPolarAngle = Math.PI * 0.5;
   controls.autoRotate = false;
 
   // DOM references
@@ -397,7 +397,6 @@ function init() {
   let activeHall = null;
   let currentPresetKey = 'hero';
   let viewportMode = 'orbit'; // 'orbit' on 3D-модель / Разрез, 'camera' on Камера 1..N
-  let cutawayEnabled = true;
   let currentEnvMode = 'day_open';
   let dmxState = createDefaultDmxState(null);
   let simpleLightState = createDefaultSimpleLightState();
@@ -409,7 +408,6 @@ function init() {
   let css3dScreenObj = null;
   let css3dIframe = null;
   let btnAnimation = null;
-  let btnCutaway = null;
   let dotHouseAud = null;
   let dotHouseStage = null;
 
@@ -455,7 +453,7 @@ function init() {
 
   function applyVisibilityAndShadows() {
     if (!activeHall) return;
-    const changed = activeHall.updateVisibility(camera.position, cutawayEnabled);
+    const changed = activeHall.updateVisibility(camera.position);
     if (changed) {
       renderer.shadowMap.needsUpdate = true;
     }
@@ -1173,19 +1171,9 @@ function init() {
   function updatePresetActiveButtons() {
     if (!presetGrid) return;
     presetGrid.querySelectorAll('[data-camera]').forEach((b) => {
-      const key = b.getAttribute('data-camera');
-      const isActive =
-        !reel.active &&
-        (key === 'hero'
-          ? viewportMode === 'orbit' && !cutawayEnabled
-          : key === currentPresetKey);
+      const isActive = !reel.active && b.getAttribute('data-camera') === currentPresetKey;
       b.classList.toggle('active', isActive);
     });
-    if (btnCutaway) {
-      const isCutActive = !reel.active && viewportMode === 'orbit' && cutawayEnabled;
-      btnCutaway.classList.toggle('active', isCutActive);
-      btnCutaway.setAttribute('aria-pressed', String(isCutActive));
-    }
     if (btnAnimation) {
       btnAnimation.classList.toggle('active', reel.active);
       btnAnimation.setAttribute('aria-pressed', String(reel.active));
@@ -1313,7 +1301,7 @@ function init() {
     activeRigAction = null;
     isRigDragging = false;
     currentPresetKey = key;
-    viewportMode = key === 'hero' ? 'orbit' : 'camera';
+    viewportMode = preset.orbit ? 'orbit' : 'camera';
 
     camera.position.copy(preset.pos);
     controls.target.copy(preset.target);
@@ -1342,7 +1330,7 @@ function init() {
     activeRigAction = null;
     isRigDragging = false;
     currentPresetKey = presetKey;
-    viewportMode = presetKey === 'hero' ? 'orbit' : 'camera';
+    viewportMode = preset.orbit ? 'orbit' : 'camera';
     updatePresetActiveButtons();
     syncViewportModeUI();
 
@@ -1400,80 +1388,46 @@ function init() {
     if (!presetGrid || !activeHallDef) return;
     presetGrid.innerHTML = '';
     btnAnimation = null;
-    btnCutaway = null;
 
     const entries = Object.entries(activeHallDef.cameraPresets);
+    let lastOrbitIndex = -1;
+    entries.forEach(([, preset], i) => {
+      if (preset.orbit) lastOrbitIndex = i;
+    });
+    if (lastOrbitIndex < 0) lastOrbitIndex = 0;
+
     entries.forEach(([key, preset], index) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      const isHero = key === 'hero';
-      const isInitialActive =
-        !reel.active &&
-        (isHero ? activeKey === 'hero' && !cutawayEnabled : key === activeKey);
-      btn.className = isInitialActive ? 'chip active' : 'chip';
+      btn.className = !reel.active && key === activeKey ? 'chip active' : 'chip';
       btn.setAttribute('data-camera', key);
       btn.textContent = preset.label;
       btn.addEventListener('click', () => {
-        if (isHero) {
-          stopReel();
-          cutawayEnabled = false;
-          if (viewportMode === 'orbit') {
-            applyVisibilityAndShadows();
-            updatePresetActiveButtons();
-            requestRender(3);
-          } else {
-            flyToPreset('hero');
-          }
-          return;
-        }
         flyToPreset(key);
       });
       presetGrid.appendChild(btn);
 
-      if (index === 0) {
-        const cutBtn = document.createElement('button');
-        cutBtn.type = 'button';
-        cutBtn.id = 'btn-cutaway';
-        const cutActive = !reel.active && activeKey === 'hero' && cutawayEnabled;
-        cutBtn.className = cutActive ? 'chip active' : 'chip';
-        cutBtn.setAttribute('aria-pressed', String(cutActive));
-        cutBtn.textContent = 'Разрез';
-        cutBtn.addEventListener('click', () => {
-          stopReel();
-          cutawayEnabled = true;
-          if (viewportMode === 'orbit') {
-            applyVisibilityAndShadows();
-            updatePresetActiveButtons();
-            requestRender(3);
+      if (index === lastOrbitIndex && activeHallDef.animationShots?.length) {
+        const animBtn = document.createElement('button');
+        animBtn.type = 'button';
+        animBtn.id = 'btn-animation';
+        animBtn.className = reel.active ? 'chip chip-anim chip-full active' : 'chip chip-anim chip-full';
+        animBtn.setAttribute('aria-pressed', String(reel.active));
+        animBtn.textContent = 'Анимация';
+        animBtn.addEventListener('click', () => {
+          if (reel.active) {
+            stopReel();
+            if (viewportMode === 'camera') {
+              snapToPreset(currentPresetKey);
+            } else {
+              requestRender(2);
+            }
           } else {
-            flyToPreset('hero');
+            startReel(0);
           }
         });
-        presetGrid.appendChild(cutBtn);
-        btnCutaway = cutBtn;
-
-        if (activeHallDef.animationShots?.length) {
-          const animBtn = document.createElement('button');
-          animBtn.type = 'button';
-          animBtn.id = 'btn-animation';
-          animBtn.className = reel.active ? 'chip chip-anim chip-full active' : 'chip chip-anim chip-full';
-          animBtn.setAttribute('aria-pressed', String(reel.active));
-          animBtn.textContent = 'Анимация';
-          animBtn.addEventListener('click', () => {
-            if (reel.active) {
-              stopReel();
-              if (viewportMode === 'camera') {
-                snapToPreset(currentPresetKey);
-              } else {
-                requestRender(2);
-              }
-            } else {
-              startReel(0);
-            }
-          });
-          presetGrid.appendChild(animBtn);
-          btnAnimation = animBtn;
-        }
+        presetGrid.appendChild(animBtn);
+        btnAnimation = animBtn;
       }
     });
   }
@@ -1525,7 +1479,6 @@ function init() {
     screenStartSeconds = 0;
     screenIsPlaying = true;
     screenIsMuted = true;
-    cutawayEnabled = true;
     if (ledUrlInput) ledUrlInput.value = '';
     setUrlStatus('');
 
@@ -1533,7 +1486,11 @@ function init() {
     simpleLightState = createDefaultSimpleLightState();
 
     // Backward-compatible one-time URL ?light= seed mapped to independent block dimmers
-    if (lightKey === 'stage') {
+    if (lightKey === 'house') {
+      dmxState.house.aud.dimmer = 1.0;
+      dmxState.house.stage.dimmer = 1.0;
+      simpleLightState = { stageDimmer: 0.0, houseDimmer: 1.0 };
+    } else if (lightKey === 'stage') {
       const whiteBack =
         (activeHallDef.backPresets || []).find((p) => p.id === 'white') ||
         activeHallDef.backPresets?.[0];
@@ -1639,12 +1596,6 @@ function init() {
   window.__SET_BACK_LED__ = (target, patch) => setBackLed(target, patch);
   window.__SET_HOUSE_LIGHT__ = (patch, target = null) => setHouseLight(patch, target);
   window.__SET_SIMPLE_LIGHT__ = (patch) => setSimpleLight(patch);
-  window.__SET_CUTAWAY__ = (enabled) => {
-    cutawayEnabled = Boolean(enabled);
-    applyVisibilityAndShadows();
-    updatePresetActiveButtons();
-    requestRender(3);
-  };
   window.__GET_CUTAWAY_STATE__ = () =>
     activeHall?.getCutawayState ? activeHall.getCutawayState() : null;
   window.__GET_DMX_STATE__ = () =>
