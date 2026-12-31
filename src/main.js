@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-hall2-section-all-off';
+const CACHE_VER = '20261231-hall2-cameras-1-8';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -1389,14 +1389,7 @@ function init() {
     presetGrid.innerHTML = '';
     btnAnimation = null;
 
-    const entries = Object.entries(activeHallDef.cameraPresets);
-    let lastOrbitIndex = -1;
-    entries.forEach(([, preset], i) => {
-      if (preset.orbit) lastOrbitIndex = i;
-    });
-    if (lastOrbitIndex < 0) lastOrbitIndex = 0;
-
-    entries.forEach(([key, preset], index) => {
+    Object.entries(activeHallDef.cameraPresets).forEach(([key, preset]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = !reel.active && key === activeKey ? 'chip active' : 'chip';
@@ -1406,30 +1399,30 @@ function init() {
         flyToPreset(key);
       });
       presetGrid.appendChild(btn);
-
-      if (index === lastOrbitIndex && activeHallDef.animationShots?.length) {
-        const animBtn = document.createElement('button');
-        animBtn.type = 'button';
-        animBtn.id = 'btn-animation';
-        animBtn.className = reel.active ? 'chip chip-anim chip-full active' : 'chip chip-anim chip-full';
-        animBtn.setAttribute('aria-pressed', String(reel.active));
-        animBtn.textContent = 'Анимация';
-        animBtn.addEventListener('click', () => {
-          if (reel.active) {
-            stopReel();
-            if (viewportMode === 'camera') {
-              snapToPreset(currentPresetKey);
-            } else {
-              requestRender(2);
-            }
-          } else {
-            startReel(0);
-          }
-        });
-        presetGrid.appendChild(animBtn);
-        btnAnimation = animBtn;
-      }
     });
+
+    if (activeHallDef.animationShots?.length) {
+      const animBtn = document.createElement('button');
+      animBtn.type = 'button';
+      animBtn.id = 'btn-animation';
+      animBtn.className = reel.active ? 'chip chip-anim chip-full active' : 'chip chip-anim chip-full';
+      animBtn.setAttribute('aria-pressed', String(reel.active));
+      animBtn.textContent = 'Анимация';
+      animBtn.addEventListener('click', () => {
+        if (reel.active) {
+          stopReel();
+          if (viewportMode === 'camera') {
+            snapToPreset(currentPresetKey);
+          } else {
+            requestRender(2);
+          }
+        } else {
+          startReel(0);
+        }
+      });
+      presetGrid.appendChild(animBtn);
+      btnAnimation = animBtn;
+    }
   }
 
   function loadHall(
