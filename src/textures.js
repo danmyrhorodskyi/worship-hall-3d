@@ -974,12 +974,12 @@ export function createFreeColorLedFaceTexture() {
   ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
   ctx.fill();
 
-  // 18 TIR optics: 1 center + 6 inner ring + 11 outer ring
-  const leds = [{ x: cx, y: cy, tint: 'rgba(130, 210, 255, 0.92)' }];
+  // 18 TIR optics: 1 center + 6 inner ring + 11 outer ring (pure neutral white optics)
+  const leds = [{ x: cx, y: cy, tint: 'rgba(255, 253, 247, 0.96)' }];
   const innerTints = [
-    'rgba(100, 235, 185, 0.92)',
-    'rgba(110, 185, 255, 0.92)',
-    'rgba(145, 240, 210, 0.9)',
+    'rgba(255, 252, 244, 0.95)',
+    'rgba(248, 250, 255, 0.95)',
+    'rgba(255, 253, 247, 0.96)',
   ];
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI * 2) / 6;
@@ -994,36 +994,36 @@ export function createFreeColorLedFaceTexture() {
     leds.push({
       x: cx + Math.cos(a) * 84,
       y: cy + Math.sin(a) * 84,
-      tint: i % 3 === 0 ? 'rgba(120, 230, 200, 0.9)' : 'rgba(115, 180, 255, 0.92)',
+      tint: i % 3 === 0 ? 'rgba(255, 252, 244, 0.95)' : 'rgba(248, 250, 255, 0.95)',
     });
   }
 
   for (const led of leds) {
     // Chrome outer lens rim
-    ctx.fillStyle = '#7b8794';
+    ctx.fillStyle = '#9aa0a6';
     ctx.beginPath();
     ctx.arc(led.x, led.y, 17, 0, Math.PI * 2);
     ctx.fill();
 
     // Recessed dark collar
-    ctx.fillStyle = '#20262c';
+    ctx.fillStyle = '#242629';
     ctx.beginPath();
     ctx.arc(led.x, led.y, 15, 0, Math.PI * 2);
     ctx.fill();
 
     // Faceted TIR optic glow
     const lg = ctx.createRadialGradient(led.x, led.y, 1.5, led.x, led.y, 14.5);
-    lg.addColorStop(0, '#f4fbff');
-    lg.addColorStop(0.28, led.tint);
-    lg.addColorStop(0.72, 'rgba(38, 72, 92, 0.92)');
-    lg.addColorStop(1, '#18242e');
+    lg.addColorStop(0, '#ffffff');
+    lg.addColorStop(0.32, led.tint);
+    lg.addColorStop(0.72, 'rgba(148, 150, 154, 0.85)');
+    lg.addColorStop(1, '#242629');
     ctx.fillStyle = lg;
     ctx.beginPath();
     ctx.arc(led.x, led.y, 14.2, 0, Math.PI * 2);
     ctx.fill();
 
     // Subtle concentric TIR ring specular
-    ctx.strokeStyle = 'rgba(220, 245, 255, 0.42)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(led.x, led.y, 8.5, 0, Math.PI * 2);
@@ -1163,5 +1163,226 @@ export function createLedScreenTexture() {
   tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 }
+
+/**
+ * Warm stone-greige / taupe heathered commercial loop carpet inspired by Cathedral Church & UPPERROOM
+ */
+export function createHeatheredCarpetTexture() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const rand = createRng(91427);
+
+  ctx.fillStyle = '#8b867e';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  // Subtle organic tonal clouding matching commercial heathered carpet tiles
+  for (let i = 0; i < 64; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 36 + rand() * 96;
+    const pick = rand();
+    const col =
+      pick < 0.36
+        ? 'rgba(156, 150, 141, 0.14)'
+        : pick < 0.72
+          ? 'rgba(120, 115, 107, 0.14)'
+          : 'rgba(163, 157, 147, 0.12)';
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const x = cx + ox;
+        const y = cy + oy;
+        if (x + r < 0 || x - r > size || y + r < 0 || y - r > size) continue;
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(139, 134, 126, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Fine woven loop-pile micro-tuft grain in both color and bump maps
+  const colorData = ctx.getImageData(0, 0, size, size);
+  const bumpData = bctx.getImageData(0, 0, size, size);
+  const cArr = colorData.data;
+  const bArr = bumpData.data;
+
+  for (let y = 0; y < size; y++) {
+    const rowWeave = (y % 4 === 0 ? -5 : y % 2 === 0 ? 3 : 0);
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const colWeave = (x % 3 === 0 ? -4 : 2);
+      const tuft = (rand() - 0.5) * 18;
+      const delta = tuft + rowWeave + colWeave;
+      cArr[idx] = Math.max(85, Math.min(182, cArr[idx] + delta));
+      cArr[idx + 1] = Math.max(82, Math.min(176, cArr[idx + 1] + delta * 0.98));
+      cArr[idx + 2] = Math.max(76, Math.min(168, cArr[idx + 2] + delta * 0.94));
+      const bv = Math.max(60, Math.min(200, Math.round(128 + delta * 2.2)));
+      bArr[idx] = bv;
+      bArr[idx + 1] = bv;
+      bArr[idx + 2] = bv;
+    }
+  }
+  ctx.putImageData(colorData, 0, 0);
+  bctx.putImageData(bumpData, 0, 0);
+
+  return {
+    map: configureTexture(colorCanvas, 5, 4, true),
+    bumpMap: configureTexture(bumpCanvas, 8, 6, false),
+  };
+}
+
+/**
+ * Wide satin-oiled smoked walnut stage & stair planks (12 vertical planks along canvas Y -> world Z)
+ */
+export function createWalnutPlankTexture() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const rand = createRng(73519);
+
+  ctx.fillStyle = '#67452a';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#888888';
+  bctx.fillRect(0, 0, size, size);
+
+  const plankCount = 12;
+  const plankW = size / plankCount;
+
+  for (let i = 0; i < plankCount; i++) {
+    const px = i * plankW;
+    const tone = (rand() - 0.5) * 34; // Spans rich walnut #563820 - #7b5435
+    const r = Math.max(82, Math.min(128, Math.round(103 + tone)));
+    const g = Math.max(52, Math.min(90, Math.round(69 + tone * 0.72)));
+    const b = Math.max(28, Math.min(60, Math.round(42 + tone * 0.52)));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(px, 0, plankW - 1.2, size);
+
+    // Subtle board-to-board height variation in bump map
+    const bBase = Math.round(126 + (rand() - 0.5) * 20);
+    bctx.fillStyle = `rgb(${bBase},${bBase},${bBase})`;
+    bctx.fillRect(px, 0, plankW - 1.2, size);
+
+    // Soft wavy dark-espresso & warm-amber cathedral wood grain streaks
+    for (let s = 0; s < 16; s++) {
+      const sx = px + 2 + rand() * (plankW - 5);
+      const isDark = rand() > 0.42;
+      const alpha = isDark ? 0.12 + rand() * 0.16 : 0.08 + rand() * 0.12;
+      ctx.strokeStyle = isDark
+        ? `rgba(34, 19, 10, ${alpha})`
+        : `rgba(164, 118, 72, ${alpha})`;
+      ctx.lineWidth = 0.7 + rand() * 1.6;
+      const sway1 = (rand() - 0.5) * 7;
+      const sway2 = (rand() - 0.5) * 7;
+      const endX = sx + (rand() - 0.5) * 3;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.bezierCurveTo(sx + sway1, size * 0.34, sx + sway2, size * 0.68, endX, size);
+      ctx.stroke();
+
+      bctx.strokeStyle = isDark ? 'rgba(92, 92, 92, 0.38)' : 'rgba(154, 154, 154, 0.25)';
+      bctx.lineWidth = 0.8 + rand() * 1.1;
+      bctx.beginPath();
+      bctx.moveTo(sx, 0);
+      bctx.bezierCurveTo(sx + sway1, size * 0.34, sx + sway2, size * 0.68, endX, size);
+      bctx.stroke();
+    }
+
+    // Staggered transverse butt joint
+    const jointY = Math.floor(((i * 0.37 + rand() * 0.25) % 1) * size);
+    ctx.fillStyle = 'rgba(24, 14, 8, 0.62)';
+    ctx.fillRect(px, jointY, plankW, 1.3);
+    bctx.fillStyle = '#383838';
+    bctx.fillRect(px, jointY, plankW, 1.5);
+
+    // Crisp dark micro-bevel longitudinal seam
+    ctx.fillStyle = 'rgba(24, 14, 8, 0.65)';
+    ctx.fillRect(px + plankW - 1.2, 0, 1.2, size);
+    bctx.fillStyle = '#303030';
+    bctx.fillRect(px + plankW - 1.2, 0, 1.4, size);
+  }
+
+  return {
+    map: configureTexture(colorCanvas, 3, 3, true),
+    bumpMap: configureTexture(bumpCanvas, 3, 3, false),
+  };
+}
+
+/**
+ * Vertical-grain stained walnut paneling for stage vertical fascia & stair risers
+ */
+export function createWalnutPanelTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(82163);
+
+  ctx.fillStyle = '#54361f';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle vertical veneer strips / grain bands
+  const strips = 8;
+  const stripW = size / strips;
+  for (let i = 0; i < strips; i++) {
+    const sx = i * stripW;
+    const tone = (rand() - 0.5) * 20;
+    const r = Math.max(66, Math.min(104, Math.round(84 + tone)));
+    const g = Math.max(42, Math.min(72, Math.round(54 + tone * 0.72)));
+    const b = Math.max(22, Math.min(44, Math.round(31 + tone * 0.5)));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(sx, 0, stripW, size);
+
+    for (let s = 0; s < 18; s++) {
+      const gx = sx + rand() * stripW;
+      const isDark = rand() > 0.44;
+      const alpha = 0.08 + rand() * 0.14;
+      ctx.strokeStyle = isDark
+        ? `rgba(26, 15, 8, ${alpha})`
+        : `rgba(138, 96, 58, ${alpha * 0.85})`;
+      ctx.lineWidth = 0.8 + rand() * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.bezierCurveTo(
+        gx + (rand() - 0.5) * 6,
+        size * 0.33,
+        gx + (rand() - 0.5) * 6,
+        size * 0.67,
+        gx + (rand() - 0.5) * 3,
+        size
+      );
+      ctx.stroke();
+    }
+
+    // Very faint veneer join line
+    ctx.fillStyle = 'rgba(22, 12, 6, 0.25)';
+    ctx.fillRect(sx + stripW - 1, 0, 1, size);
+  }
+
+  return configureTexture(canvas, 2, 1, true);
+}
+
 
 
