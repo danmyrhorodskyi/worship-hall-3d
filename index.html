@@ -5,19 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Архитектурные 3D-модели залов</title>
   <meta name="description" content="Интерактивные 3D-модели архитектурных разрезов залов: выбор зала, ракурсы камеры, сценарии света и переключение элементов." />
-  <link rel="stylesheet" href="./styles.css?v=20261231-hall2-pro" />
+  <link rel="stylesheet" href="./styles.css?v=20261231-hall2-dmx-hdri" />
 </head>
 <body>
   <main class="viewport-root">
     <div id="css3d-layer" class="css3d-layer" aria-hidden="true"></div>
     <canvas id="scene-canvas" aria-label="Интерактивная 3D-модель зала"></canvas>
+    <div id="aspect-mask-overlay" class="aspect-mask-overlay is-hidden" aria-hidden="true">
+      <div class="aspect-frame-16x9">
+        <span class="frame-corner fc-tl"></span>
+        <span class="frame-corner fc-tr"></span>
+        <span class="frame-corner fc-bl"></span>
+        <span class="frame-corner fc-br"></span>
+        <span class="frame-center-cross"></span>
+        <span class="frame-ratio-badge">16:9</span>
+      </div>
+    </div>
     <div id="camera-cut-veil" class="camera-cut-veil" aria-hidden="true"></div>
 
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
       <div class="loading-card">
         <div class="loading-spinner" aria-hidden="true"></div>
         <p class="loading-title">Загрузка 3D-модели</p>
-        <p class="loading-subtitle">Построение геометрии, материалов и студийного света…</p>
+        <p class="loading-subtitle">Построение геометрии, материалов и окружения…</p>
       </div>
     </div>
 
@@ -70,18 +80,114 @@
       <section class="panel-section">
         <h2 class="section-label">Сценарий света</h2>
         <div class="chip-stack" id="light-mode-group" role="group" aria-label="Сценарий света">
-          <button type="button" class="chip active" data-light-mode="both">Сценический + дежурный</button>
-          <button type="button" class="chip" data-light-mode="stage">Только сценический</button>
+          <button type="button" class="chip active" data-light-mode="stage">Только сценический</button>
           <button type="button" class="chip" data-light-mode="house">Только дежурный</button>
+          <button type="button" class="chip" data-light-mode="both">Сценический + дежурный</button>
         </div>
       </section>
 
       <section class="panel-section" id="section-windows">
-        <h2 class="section-label">Окна и роллеты</h2>
+        <h2 class="section-label">Окна и окружение</h2>
         <div class="preset-grid" id="env-mode-group" role="group" aria-label="Окружение за окнами и роллеты">
           <button type="button" class="chip active" data-env-mode="day_open">День</button>
           <button type="button" class="chip" data-env-mode="night">Ночь</button>
           <button type="button" class="chip chip-full" data-env-mode="day_blackout">День · блэкаут</button>
+        </div>
+      </section>
+
+      <section class="panel-section" id="section-dmx">
+        <h2 class="section-label">Пульт света</h2>
+        <div class="segmented" id="dmx-tab-group" role="tablist" aria-label="Разделы пульта света">
+          <button type="button" class="seg-btn active" role="tab" data-dmx-tab="scenes" aria-selected="true">Сцены</button>
+          <button type="button" class="seg-btn" role="tab" data-dmx-tab="stage" aria-selected="false">Сцена DMX</button>
+          <button type="button" class="seg-btn" role="tab" data-dmx-tab="house" aria-selected="false">Дежурный</button>
+        </div>
+
+        <div class="dmx-pane" data-dmx-pane="scenes">
+          <div class="dmx-sublabel">Статические сцены</div>
+          <div class="preset-grid" id="stage-scenes-grid"></div>
+          <div class="dmx-sublabel">Динамические чейзы</div>
+          <div class="preset-grid" id="stage-chases-grid"></div>
+        </div>
+
+        <div class="dmx-pane is-hidden" data-dmx-pane="stage">
+          <div class="dmx-group">
+            <div class="dmx-group-header">
+              <span class="dmx-sublabel">Фронт-фил · PAR 64</span>
+            </div>
+            <div class="fixture-selector" id="front-par-selector" role="group" aria-label="Выбор прибора фронт-фила"></div>
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag">DIM</span>
+              <input type="range" id="slider-front-dim" class="dmx-slider" min="0" max="100" value="85" />
+              <span id="val-front-dim" class="dmx-val">85%</span>
+            </label>
+          </div>
+
+          <div class="dmx-group">
+            <div class="dmx-group-header">
+              <span class="dmx-sublabel">Контровой · Free Color RGBW</span>
+            </div>
+            <div class="fixture-selector fixture-selector-7" id="back-led-selector" role="group" aria-label="Выбор контрового прибора"></div>
+            <div class="dmx-sliders">
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag">DIM</span>
+                <input type="range" id="slider-back-dim" class="dmx-slider" min="0" max="100" value="100" />
+                <span id="val-back-dim" class="dmx-val">100%</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-r">R</span>
+                <input type="range" id="slider-back-r" class="dmx-slider slider-r" min="0" max="255" value="0" />
+                <span id="val-back-r" class="dmx-val">0</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-g">G</span>
+                <input type="range" id="slider-back-g" class="dmx-slider slider-g" min="0" max="255" value="0" />
+                <span id="val-back-g" class="dmx-val">0</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-b">B</span>
+                <input type="range" id="slider-back-b" class="dmx-slider slider-b" min="0" max="255" value="0" />
+                <span id="val-back-b" class="dmx-val">0</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-w">W</span>
+                <input type="range" id="slider-back-w" class="dmx-slider slider-w" min="0" max="255" value="255" />
+                <span id="val-back-w" class="dmx-val">255</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="dmx-pane is-hidden" data-dmx-pane="house">
+          <div class="dmx-sublabel">Яркость (пресеты)</div>
+          <div class="preset-grid" id="house-dim-presets">
+            <button type="button" class="chip" data-house-dim="0.35">Приглушённый</button>
+            <button type="button" class="chip" data-house-dim="1">Полный</button>
+          </div>
+          <label class="dmx-slider-row">
+            <span class="dmx-ch-tag">DIM</span>
+            <input type="range" id="slider-house-dim" class="dmx-slider" min="0" max="100" value="85" />
+            <span id="val-house-dim" class="dmx-val">85%</span>
+          </label>
+          <div class="dmx-sublabel">Цвет RGB (без эффектов)</div>
+          <div class="swatch-grid" id="house-color-presets" role="group" aria-label="Пресеты цвета дежурного света"></div>
+          <div class="dmx-sliders">
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag ch-r">R</span>
+              <input type="range" id="slider-house-r" class="dmx-slider slider-r" min="0" max="255" value="255" />
+              <span id="val-house-r" class="dmx-val">255</span>
+            </label>
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag ch-g">G</span>
+              <input type="range" id="slider-house-g" class="dmx-slider slider-g" min="0" max="255" value="241" />
+              <span id="val-house-g" class="dmx-val">241</span>
+            </label>
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag ch-b">B</span>
+              <input type="range" id="slider-house-b" class="dmx-slider slider-b" min="0" max="255" value="220" />
+              <span id="val-house-b" class="dmx-val">220</span>
+            </label>
+          </div>
         </div>
       </section>
 
@@ -112,13 +218,69 @@
       </section>
     </aside>
 
+    <div id="camera-rig-dock" class="camera-rig-dock is-hidden" role="region" aria-label="Управление камерой">
+      <div class="rig-cluster">
+        <span class="rig-label">Позиция</span>
+        <div class="rig-dpad">
+          <span class="rig-pad-spacer"></span>
+          <button type="button" class="rig-btn" data-rig-action="forward" title="Вперёд (W)">↑</button>
+          <span class="rig-pad-spacer"></span>
+          <button type="button" class="rig-btn" data-rig-action="left" title="Влево (A)">←</button>
+          <button type="button" class="rig-btn" data-rig-action="back" title="Назад (S)">↓</button>
+          <button type="button" class="rig-btn" data-rig-action="right" title="Вправо (D)">→</button>
+        </div>
+      </div>
+
+      <div class="rig-divider"></div>
+
+      <div class="rig-cluster">
+        <span class="rig-label">Высота</span>
+        <div class="rig-vert">
+          <button type="button" class="rig-btn" data-rig-action="up" title="Выше (E)">▲</button>
+          <button type="button" class="rig-btn" data-rig-action="down" title="Ниже (Q)">▼</button>
+        </div>
+      </div>
+
+      <div class="rig-divider"></div>
+
+      <div class="rig-cluster">
+        <span class="rig-label">Pan / Tilt</span>
+        <div class="rig-dpad">
+          <span class="rig-pad-spacer"></span>
+          <button type="button" class="rig-btn" data-rig-action="tilt_up" title="Наклон вверх">▲</button>
+          <span class="rig-pad-spacer"></span>
+          <button type="button" class="rig-btn" data-rig-action="pan_left" title="Панорама влево">◀</button>
+          <button type="button" class="rig-btn" data-rig-action="tilt_down" title="Наклон вниз">▼</button>
+          <button type="button" class="rig-btn" data-rig-action="pan_right" title="Панорама вправо">▶</button>
+        </div>
+      </div>
+
+      <div class="rig-divider"></div>
+
+      <div class="rig-cluster rig-zoom-cluster">
+        <div class="rig-zoom-header">
+          <span class="rig-label">Зум (FOV)</span>
+          <span id="rig-fov-val" class="rig-fov-val">45°</span>
+        </div>
+        <div class="rig-zoom-row">
+          <button type="button" class="rig-btn rig-zoom-btn" data-rig-action="zoom_out" title="Отдалить (шире угол)">−</button>
+          <input type="range" id="rig-fov-slider" class="rig-fov-slider" min="14" max="75" step="0.5" value="45" aria-label="Угол обзора камеры" />
+          <button type="button" class="rig-btn rig-zoom-btn" data-rig-action="zoom_in" title="Приблизить (уже угол)">+</button>
+        </div>
+      </div>
+
+      <div class="rig-divider"></div>
+
+      <button type="button" id="btn-rig-reset" class="chip rig-reset-btn" title="Вернуть камеру к точке пресета">Сброс</button>
+    </div>
+
     <div id="anim-status-pill" class="anim-status-pill is-hidden" aria-live="polite">
       <span class="anim-dot" aria-hidden="true"></span>
       <span id="anim-status-text"></span>
     </div>
 
     <footer class="hud-footer" id="hud-footer">
-      <div class="controls-hint">
+      <div class="controls-hint" id="controls-hint">
         <span>ЛКМ — вращение</span>
         <span class="dot" aria-hidden="true">·</span>
         <span>ПКМ — сдвиг</span>
@@ -130,6 +292,6 @@
     <div id="error-banner" class="error-banner hidden" role="alert"></div>
   </main>
 
-  <script type="module" src="./bundle.js?v=20261231-hall2-pro"></script>
+  <script type="module" src="./bundle.js?v=20261231-hall2-dmx-hdri"></script>
 </body>
 </html>

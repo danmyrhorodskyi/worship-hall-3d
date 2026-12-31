@@ -4,12 +4,9 @@ import {
   createBlackoutBlindTexture,
   createFreeColorBadgeTexture,
   createFreeColorLedFaceTexture,
-  createGlassVestibuleTexture,
   createHeatheredCarpetTexture,
   createLedScreenTexture,
   createLedStandbyTexture,
-  createNightSkyWindowTexture,
-  createStudioFloorTexture,
   createWalnutPanelTexture,
   createWalnutPlankTexture,
 } from '../textures.js';
@@ -73,7 +70,6 @@ function buildAuditoriumHallScene() {
 
   // Generate procedural textures
   const birchTex = createBirchPlywoodTextures();
-  const studioFloorTex = createStudioFloorTexture();
   const carpetTex = createHeatheredCarpetTexture();
   const walnutPlankTex = createWalnutPlankTexture();
   const walnutPanelTex = createWalnutPanelTexture();
@@ -81,9 +77,7 @@ function buildAuditoriumHallScene() {
   const freeColorBadgeTex = createFreeColorBadgeTexture();
   const ledScreenTex = createLedScreenTexture();
   const ledStandbyTex = createLedStandbyTexture();
-  const nightSkyTex = createNightSkyWindowTexture();
   const blackoutBlindTex = createBlackoutBlindTexture();
-  const vestibuleTex = createGlassVestibuleTexture();
 
   // Shared PBR materials
   const materials = {
@@ -158,37 +152,36 @@ function buildAuditoriumHallScene() {
       roughness: 0.36,
       metalness: 0.68,
     }),
-    doorGlass: new THREE.MeshStandardMaterial({
-      color: 0xd8eaf2,
-      roughness: 0.06,
-      metalness: 0.18,
+    windowGlass: new THREE.MeshStandardMaterial({
+      color: 0xe6f2fa,
+      roughness: 0.05,
+      metalness: 0.14,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.2,
       depthWrite: false,
-      envMapIntensity: 1.8,
-    }),
-    doorVestibule: new THREE.MeshStandardMaterial({
-      map: vestibuleTex,
-      color: 0xd6d9de,
-      emissive: 0x6b7480,
-      emissiveIntensity: 0.28,
-      roughness: 0.78,
-    }),
-    windowLight: new THREE.MeshStandardMaterial({
-      color: 0xfff8ea,
-      emissive: 0xffefd4,
-      emissiveIntensity: 2.35,
-      roughness: 0.2,
+      envMapIntensity: 1.6,
       side: THREE.DoubleSide,
     }),
-    windowNight: new THREE.MeshStandardMaterial({
-      map: nightSkyTex,
-      emissiveMap: nightSkyTex,
-      color: 0xffffff,
-      emissive: 0x8fb4e8,
-      emissiveIntensity: 0.95,
-      roughness: 0.2,
-      side: THREE.DoubleSide,
+    techDoor: new THREE.MeshStandardMaterial({
+      color: 0xe6e6e2,
+      roughness: 0.66,
+      metalness: 0.04,
+    }),
+    techDoorFrame: new THREE.MeshStandardMaterial({
+      color: 0xcfcfca,
+      roughness: 0.62,
+      metalness: 0.08,
+    }),
+    foyerFloor: new THREE.MeshStandardMaterial({
+      color: 0xc8c2b8,
+      roughness: 0.85,
+      metalness: 0.0,
+    }),
+    foyerWall: new THREE.MeshStandardMaterial({
+      color: 0xecebe7,
+      emissive: 0xfff5e4,
+      emissiveIntensity: 0.22,
+      roughness: 0.9,
     }),
     blindCassette: new THREE.MeshStandardMaterial({
       color: 0xeaeae6,
@@ -211,22 +204,6 @@ function buildAuditoriumHallScene() {
       color: 0xd0d4d8,
       roughness: 0.28,
       metalness: 0.88,
-    }),
-    par64Lens: new THREE.MeshStandardMaterial({
-      color: 0xfff3d8,
-      emissive: 0xffdfa8,
-      emissiveIntensity: 2.2,
-      roughness: 0.18,
-      metalness: 0.1,
-    }),
-    freeColorFace: new THREE.MeshStandardMaterial({
-      map: freeColorFaceTex,
-      emissiveMap: freeColorFaceTex,
-      color: 0xffffff,
-      emissive: 0xfffdf8,
-      emissiveIntensity: 1.45,
-      roughness: 0.24,
-      metalness: 0.25,
     }),
     freeColorBadge: new THREE.MeshStandardMaterial({
       map: freeColorBadgeTex,
@@ -271,16 +248,39 @@ function buildAuditoriumHallScene() {
       emissiveIntensity: 2.1,
       roughness: 0.2,
     }),
-    studioFloor: new THREE.MeshStandardMaterial({
-      map: studioFloorTex,
-      color: 0xffffff,
-      roughness: 0.9,
-      metalness: 0.04,
+    studioShadowFloor: new THREE.ShadowMaterial({
+      opacity: 0.34,
+      transparent: true,
     }),
   };
 
-  // 1. Studio backdrop floor plane
-  const studioFloor = new THREE.Mesh(new THREE.CircleGeometry(65, 64), materials.studioFloor);
+  // Per-fixture unique emissive materials so each PAR 64 & RGBW LED PAR responds independently
+  const par64LensMats = Array.from({ length: 4 }, () =>
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3d8,
+      emissive: 0xffdfa8,
+      emissiveIntensity: 2.0,
+      roughness: 0.18,
+      metalness: 0.1,
+    })
+  );
+  const freeColorFaceMats = Array.from({ length: 6 }, () =>
+    new THREE.MeshStandardMaterial({
+      map: freeColorFaceTex,
+      emissiveMap: freeColorFaceTex,
+      color: 0xffffff,
+      emissive: 0xfffdf8,
+      emissiveIntensity: 1.45,
+      roughness: 0.24,
+      metalness: 0.25,
+    })
+  );
+
+  // 1. Transparent shadow-catcher floor (lets real 360° HDRI courtyard show around model & through doors)
+  const studioFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(65, 64),
+    materials.studioShadowFloor
+  );
   studioFloor.rotation.x = -Math.PI / 2;
   studioFloor.position.y = -(HALL2.plinthHeight + 0.1);
   studioFloor.receiveShadow = true;
@@ -294,7 +294,6 @@ function buildAuditoriumHallScene() {
     ceilingAttachments,
     rightDynamicWindows,
     leftDynamicWindows,
-    windowPanes,
     blinds,
   } = buildHall2Shell(root, materials);
 
@@ -303,7 +302,12 @@ function buildAuditoriumHallScene() {
 
   // 4. Ceiling-Mounted Elements (all live inside ceilingAttachments so they hide cleanly with the ceiling)
   const ceilingMeta = buildHall2CeilingFixtures(ceilingAttachments, materials);
-  const rigMeta = buildHall2TrussesAndLights(ceilingAttachments, materials);
+  const rigMeta = buildHall2TrussesAndLights(
+    ceilingAttachments,
+    materials,
+    par64LensMats,
+    freeColorFaceMats
+  );
 
   // 5. Floor-Standing 16:9 Modular LED Video Wall (stays visible on high top view; display excluded for material swapping)
   const ledMeta = buildHall2LedScreen(root, materials, rigMeta);
@@ -312,7 +316,7 @@ function buildAuditoriumHallScene() {
   optimizeStaticMeshes(leftWallGroup, [leftDynamicWindows]);
   optimizeStaticMeshes(rearWallGroup, []);
 
-  // Merge remaining static meshes (excluding dynamic visibility groups, dynamic windows/blinds, and LED display face)
+  // Merge remaining static meshes (excluding dynamic visibility groups, dynamic blinds, and LED display face)
   optimizeStaticMeshes(root, [
     leftWallGroup,
     rearWallGroup,
@@ -321,17 +325,18 @@ function buildAuditoriumHallScene() {
     ledMeta.displayMesh,
   ]);
 
-  // 6. Studio, Daylight & Stage Fixture Lighting Rig
+  // 6. Outdoor HDRI Sun, Cutaway Fill, House RGB & Addressable Stage Lighting Rig
   const lights = buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta);
 
   return {
     root,
     lights,
     materials,
+    par64LensMats,
+    freeColorFaceMats,
     leftWallGroup,
     rearWallGroup,
     roofGroup,
-    windowPanes,
     blinds,
     ledMeta,
   };
@@ -397,24 +402,110 @@ function buildHall2Shell(root, mat) {
   rearCutCurb.receiveShadow = true;
   shellGroup.add(rearCutCurb);
 
-  // A. Backstage Back Wall (X = -9.60, thick T outward toward -X)
+  // Reusable flush technical single door (0.94 x 2.10 m default), front facing local +Z
+  function buildTechnicalDoor(width = 0.94, height = 2.1) {
+    const group = new THREE.Group();
+    const frameT = 0.05;
+    const frameD = 0.085;
+
+    const topF = new THREE.Mesh(
+      new THREE.BoxGeometry(width + frameT, frameT, frameD),
+      mat.techDoorFrame
+    );
+    topF.position.set(0, height - frameT / 2, 0);
+    topF.castShadow = true;
+    group.add(topF);
+
+    for (const side of [-1, 1]) {
+      const jamb = new THREE.Mesh(
+        new THREE.BoxGeometry(frameT, height, frameD),
+        mat.techDoorFrame
+      );
+      jamb.position.set(side * (width / 2 - frameT / 2), height / 2, 0);
+      jamb.castShadow = true;
+      group.add(jamb);
+    }
+
+    const leafW = width - frameT * 2;
+    const leafH = height - frameT - 0.01;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 0.048), mat.techDoor);
+    leaf.position.set(0, leafH / 2, 0.004);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    group.add(leaf);
+
+    // Subtle brushed-aluminum bottom kickplate
+    const kick = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.04, 0.18, 0.008), mat.aluminum);
+    kick.position.set(0, 0.095, 0.03);
+    group.add(kick);
+
+    // Stainless lever handle + escutcheon plate on interior (+Z) face
+    const lockX = -leafW / 2 + 0.11;
+    const lockY = 1.02;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.16, 0.012), mat.aluminum);
+    plate.position.set(lockX, lockY, 0.033);
+    group.add(plate);
+
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.02), mat.aluminum);
+    lever.position.set(lockX + 0.045, lockY + 0.022, 0.055);
+    group.add(lever);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.032, 8), mat.aluminum);
+    neck.rotation.x = Math.PI / 2;
+    neck.position.set(lockX, lockY + 0.022, 0.042);
+    group.add(neck);
+
+    return group;
+  }
+
+  // A. Backstage Back Wall (X = -9.60, thick T outward toward -X, 8cm interior recess for Door 4)
   const backWallOut = new THREE.Mesh(
-    new THREE.BoxGeometry(T, BH + T, W + 2 * T),
+    new THREE.BoxGeometry(T - 0.08, BH + T, W + 2 * T),
     mat.exteriorShell
   );
-  backWallOut.position.set(-halfL - T / 2, (BH + T) / 2, 0);
+  backWallOut.position.set(-halfL - 0.08 - (T - 0.08) / 2, (BH + T) / 2, 0);
   backWallOut.castShadow = true;
   backWallOut.receiveShadow = true;
   shellGroup.add(backWallOut);
 
-  const backWallInner = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, BH - SH),
-    mat.interiorWhite
-  );
-  backWallInner.rotation.y = Math.PI / 2;
-  backWallInner.position.set(-halfL + 0.006, SH + (BH - SH) / 2, 0);
+  // Backstage inner white face routed around centered technical door (Z in [-0.47, +0.47], Y in [SH, SH + 2.10])
+  const bsDoorW = 0.94;
+  const bsDoorH = 2.1;
+  const bsBackShape = new THREE.Shape();
+  bsBackShape.moveTo(-halfW, SH);
+  bsBackShape.lineTo(-bsDoorW / 2, SH);
+  bsBackShape.lineTo(-bsDoorW / 2, SH + bsDoorH);
+  bsBackShape.lineTo(bsDoorW / 2, SH + bsDoorH);
+  bsBackShape.lineTo(bsDoorW / 2, SH);
+  bsBackShape.lineTo(halfW, SH);
+  bsBackShape.lineTo(halfW, BH);
+  bsBackShape.lineTo(-halfW, BH);
+  bsBackShape.closePath();
+  const bsBackGeo = new THREE.ShapeGeometry(bsBackShape);
+  normalizeShapeUVs(bsBackGeo, -halfW, W, SH, BH - SH);
+  bsBackGeo.rotateY(Math.PI / 2);
+  const backWallInner = new THREE.Mesh(bsBackGeo, mat.interiorWhite);
+  backWallInner.position.set(-halfL + 0.006, 0, 0);
   backWallInner.receiveShadow = true;
   shellGroup.add(backWallInner);
+
+  for (const side of [-1, 1]) {
+    const rev = new THREE.Mesh(new THREE.BoxGeometry(0.09, bsDoorH, 0.03), mat.interiorWhite);
+    rev.position.set(-halfL - 0.038, SH + bsDoorH / 2, side * (bsDoorW / 2));
+    rev.receiveShadow = true;
+    shellGroup.add(rev);
+  }
+  const bsDoorTopRev = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09, 0.03, bsDoorW + 0.03),
+    mat.interiorWhite
+  );
+  bsDoorTopRev.position.set(-halfL - 0.038, SH + bsDoorH, 0);
+  shellGroup.add(bsDoorTopRev);
+
+  const backstageTechDoor = buildTechnicalDoor(bsDoorW, bsDoorH);
+  backstageTechDoor.rotation.y = Math.PI / 2;
+  backstageTechDoor.position.set(-halfL - 0.04, SH, 0);
+  shellGroup.add(backstageTechDoor);
 
   // Birch cutaway cap on the left front corner of backstage back wall (+Z face & +X lip)
   const leftPillarCutZ = new THREE.Mesh(
@@ -520,10 +611,9 @@ function buildHall2Shell(root, mat) {
   rightDynamicWindows.name = 'Hall2RightDynamicWindows';
   shellGroup.add(rightDynamicWindows);
 
-  const windowPanes = [];
   const blinds = [];
 
-  // Shared builder for recessed hall windows with casement frame, day/night pane & roller blackout blind
+  // Shared builder for recessed hall windows with casement frame, real transparent glass & roller blackout blind
   function addHallWindow(targetGroup, dynamicGroup, wx, wallInnerZ, outwardSign) {
     const winH = winY1 - winY0;
     const winMidY = (winY0 + winY1) / 2;
@@ -579,12 +669,11 @@ function buildHall2Shell(root, mat) {
     muntin.position.set(wx, 2.8, frameZ);
     targetGroup.add(muntin);
 
-    // Dynamic window backing pane (swaps cleanly between mat.windowLight and mat.windowNight)
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(winW - 0.02, winH - 0.02), mat.windowLight);
-    pane.position.set(wx, winMidY, wallInnerZ + outwardSign * (T - 0.03));
+    // Real transparent reflective glass pane opening to the 360° HDRI environment
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(winW - 0.02, winH - 0.02), mat.windowGlass);
+    pane.position.set(wx, winMidY, wallInnerZ + outwardSign * (T - 0.095));
     if (outwardSign > 0) pane.rotation.y = Math.PI;
-    dynamicGroup.add(pane);
-    windowPanes.push(pane);
+    targetGroup.add(pane);
 
     // Permanent top aluminum roller-blind cassette inside the window reveal
     const blindZ = wallInnerZ + outwardSign * 0.135;
@@ -624,9 +713,9 @@ function buildHall2Shell(root, mat) {
     addHallWindow(shellGroup, rightDynamicWindows, wx, -halfW, -1);
   }
 
-  // Reusable architectural tall dark-framed double glass door builder
+  // Reusable architectural dark-framed double glass door builder
   // Built in local coordinates with opening centered at (0, height/2, 0), front facing +Z
-  function buildDoubleGlassDoor(width, height, transomY) {
+  function buildDoubleGlassDoor(width, height, transomY, { handleLen = 0.85, handleY = 1.25 } = {}) {
     const group = new THREE.Group();
     const outerFrameT = 0.055;
     const frameDepth = 0.09;
@@ -702,18 +791,16 @@ function buildHall2Shell(root, mat) {
       tBar.position.set(0, transomY, 0);
       leafGroup.add(tBar);
 
-      // Full-height transparent reflective glass pane
+      // Identical transparent reflective glass pane matching the hall windows
       const glassW = leafW - outerStileW - innerStileW + 0.01;
       const glassH = leafH - topRailH - kickRailH + 0.01;
       const glassCenterY = kickRailH + (leafH - topRailH - kickRailH) / 2;
-      const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(glassW, glassH), mat.doorGlass);
+      const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(glassW, glassH), mat.windowGlass);
       glassPane.position.set((side * (innerStileW - outerStileW)) / 2, glassCenterY, 0.004);
       leafGroup.add(glassPane);
 
-      // Tall brushed-aluminum tubular vertical pull handle with standoffs
+      // Brushed-aluminum tubular vertical pull handle with standoffs
       const handleX = -side * (leafW / 2 - 0.085);
-      const handleLen = 0.85;
-      const handleY = 1.25;
       const pull = new THREE.Mesh(
         new THREE.CylinderGeometry(0.014, 0.014, handleLen, 12),
         mat.aluminum
@@ -721,7 +808,8 @@ function buildHall2Shell(root, mat) {
       pull.position.set(handleX, handleY, 0.055);
       leafGroup.add(pull);
 
-      for (const sy of [handleY - 0.31, handleY + 0.31]) {
+      const standoffSpan = handleLen * 0.36;
+      for (const sy of [handleY - standoffSpan, handleY + standoffSpan]) {
         const standoff = new THREE.Mesh(
           new THREE.CylinderGeometry(0.009, 0.009, 0.052, 8),
           mat.aluminum
@@ -735,8 +823,9 @@ function buildHall2Shell(root, mat) {
     return group;
   }
 
-  // Tall right-wall auditorium double glass door (X in [0.80, 2.90], Y in [0, 2.95], NO cutout above!)
-  const revealDepth = T - 0.08;
+  // Door 1: Tall right-wall courtyard double glass door (X in [0.80, 2.90], Y in [0, 2.95])
+  // Opens directly to the 360° HDRI courtyard with zero opaque backing plate
+  const revealDepth = T - 0.02;
   for (const px of [pX0 + 0.015, pX1 - 0.015]) {
     const rev = new THREE.Mesh(
       new THREE.BoxGeometry(0.03, doorH, revealDepth),
@@ -753,27 +842,44 @@ function buildHall2Shell(root, mat) {
   topRev.position.set(pMidX, doorH - 0.015, -halfW - revealDepth / 2);
   shellGroup.add(topRev);
 
-  // Solid exterior wall backing spanning the door height [0, 2.98] so outside -Z face is completely opaque
-  const portalExteriorCap = new THREE.Mesh(
-    new THREE.BoxGeometry(pW + 0.12, doorH + 0.06, 0.08),
-    mat.exteriorShell
-  );
-  portalExteriorCap.position.set(pMidX, doorH / 2, -halfW - T + 0.042);
-  portalExteriorCap.castShadow = true;
-  portalExteriorCap.receiveShadow = true;
-  shellGroup.add(portalExteriorCap);
-
-  // Subtle recessed vestibule/foyer backdrop seen through the tall glass doors
-  const rightVestibule = new THREE.Mesh(
-    new THREE.PlaneGeometry(pW - 0.04, doorH - 0.04),
-    mat.doorVestibule
-  );
-  rightVestibule.position.set(pMidX, doorH / 2, -halfW - 0.285);
-  shellGroup.add(rightVestibule);
-
-  const rightGlassDoor = buildDoubleGlassDoor(pW, doorH, 2.32);
-  rightGlassDoor.position.set(pMidX, 0, -halfW - 0.2);
+  const rightGlassDoor = buildDoubleGlassDoor(pW, doorH, 2.32, { handleLen: 0.85, handleY: 1.25 });
+  rightGlassDoor.position.set(pMidX, 0, -halfW - 0.22);
   shellGroup.add(rightGlassDoor);
+
+  // Matching wide blackout roller blind over courtyard glass door for "День · блэкаут"
+  const doorBlindZ = -halfW - 0.095;
+  const doorCassette = new THREE.Mesh(
+    new THREE.BoxGeometry(pW - 0.04, 0.08, 0.075),
+    mat.blindCassette
+  );
+  doorCassette.position.set(pMidX, doorH - 0.055, doorBlindZ);
+  shellGroup.add(doorCassette);
+
+  const doorFabricH = doorH - 0.11;
+  const doorFabricMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(pW - 0.05, doorFabricH),
+    mat.blindFabric
+  );
+  doorFabricMesh.position.set(pMidX, 0.03 + doorFabricH / 2, doorBlindZ + 0.008);
+  doorFabricMesh.castShadow = true;
+  doorFabricMesh.receiveShadow = true;
+  doorFabricMesh.visible = false;
+  rightDynamicWindows.add(doorFabricMesh);
+
+  const doorOpenBarY = doorH - 0.1;
+  const doorClosedBarY = 0.042;
+  const doorBottomBar = new THREE.Mesh(
+    new THREE.BoxGeometry(pW - 0.045, 0.026, 0.024),
+    mat.aluminum
+  );
+  doorBottomBar.position.set(pMidX, doorOpenBarY, doorBlindZ + 0.012);
+  rightDynamicWindows.add(doorBottomBar);
+  blinds.push({
+    fabricMesh: doorFabricMesh,
+    bottomBar: doorBottomBar,
+    openBarY: doorOpenBarY,
+    closedBarY: doorClosedBarY,
+  });
 
   // C. Proscenium Masonry Arch Wall (X in [-3.40, -2.85], depth 0.55)
   // Shape uses sx = -worldZ so rotateY(+PI/2) maps (sx, sy, sz) -> (sz, sy, -sx)
@@ -992,10 +1098,11 @@ function buildHall2Shell(root, mat) {
   leftWallGroup.add(bsLeftMesh);
 
   // Auditorium left white wall routed around shifted exit doorway X in [1.30, 2.40] + 4 matching window holes
-  const exitX0 = 1.3;
-  const exitX1 = 2.4;
+  // Door 3: Standard single technical door on left wall (X in [1.38, 2.32], Y in [0, 2.10])
+  const exitX0 = 1.38;
+  const exitX1 = 2.32;
   const exitMidX = (exitX0 + exitX1) / 2;
-  const exitH = 2.25;
+  const exitH = 2.1;
 
   const audLeftShape = new THREE.Shape();
   audLeftShape.moveTo(-halfL, 0);
@@ -1027,7 +1134,6 @@ function buildHall2Shell(root, mat) {
     addHallWindow(leftWallGroup, leftDynamicWindows, wx, halfW - 0.008, 1);
   }
 
-  // Left exit doorway reveal, frame, closed paneled door & shadow blocker (opposite right glass door)
   for (const dx of [exitX0, exitX1]) {
     const rev = new THREE.Mesh(new THREE.BoxGeometry(0.04, exitH, 0.2), mat.interiorWhite);
     rev.position.set(dx, exitH / 2, halfW + 0.08);
@@ -1042,18 +1148,6 @@ function buildHall2Shell(root, mat) {
   exitTopRev.castShadow = true;
   leftWallGroup.add(exitTopRev);
 
-  const exitFrameZ = halfW + 0.1;
-  const exitLintel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.08), mat.windowFrame);
-  exitLintel.position.set(exitMidX, exitH - 0.03, exitFrameZ);
-  exitLintel.castShadow = true;
-  leftWallGroup.add(exitLintel);
-  for (const dx of [exitX0 + 0.04, exitX1 - 0.04]) {
-    const ejamb = new THREE.Mesh(new THREE.BoxGeometry(0.06, exitH - 0.03, 0.08), mat.windowFrame);
-    ejamb.position.set(dx, (exitH - 0.03) / 2, exitFrameZ);
-    ejamb.castShadow = true;
-    leftWallGroup.add(ejamb);
-  }
-
   const exitDoorBack = new THREE.Mesh(
     new THREE.BoxGeometry(exitX1 - exitX0 + 0.28, exitH + 0.45, 0.08),
     mat.exteriorShell
@@ -1062,40 +1156,23 @@ function buildHall2Shell(root, mat) {
   exitDoorBack.castShadow = true;
   leftWallGroup.add(exitDoorBack);
 
-  const exitDoorW = 0.96;
-  const exitDoorH = exitH - 0.06;
-  const exitDoor = new THREE.Mesh(
-    new THREE.BoxGeometry(exitDoorW, exitDoorH, 0.05),
-    mat.creamDoor
-  );
-  exitDoor.position.set(exitMidX, exitDoorH / 2, exitFrameZ);
-  exitDoor.castShadow = true;
-  exitDoor.receiveShadow = true;
-  leftWallGroup.add(exitDoor);
+  const leftTechDoor = buildTechnicalDoor(exitX1 - exitX0, exitH);
+  leftTechDoor.rotation.y = Math.PI;
+  leftTechDoor.position.set(exitMidX, 0, halfW + 0.08);
+  leftWallGroup.add(leftTechDoor);
 
-  for (const ry of [0.5, 1.24, 1.88]) {
-    const rail = new THREE.Mesh(
-      new THREE.BoxGeometry(exitDoorW - 0.14, 0.08, 0.024),
-      mat.doorRail
-    );
-    rail.position.set(exitMidX, ry, exitFrameZ - 0.028);
-    leftWallGroup.add(rail);
-  }
-  const exitHandle = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.2, 0.04), mat.darkMetal);
-  exitHandle.position.set(exitX0 + 0.19, 1.04, exitFrameZ - 0.04);
-  leftWallGroup.add(exitHandle);
-
-  // G. Auto-showing interior rear wall (X = +9.592) with matching tall double glass door
+  // G. Auto-showing interior rear wall (X = +9.592)
+  // Door 2: Main entrance double glass door — lower (2.25 m vs 2.95 m courtyard door) opening into foyer room stub
   const rearWallGroup = new THREE.Group();
   rearWallGroup.name = 'Hall2SymmetricRearWall';
   rearWallGroup.visible = false;
   shellGroup.add(rearWallGroup);
 
-  const rZ0 = -0.85;
-  const rZ1 = 0.65;
+  const rZ0 = -0.8;
+  const rZ1 = 0.8;
   const rMidZ = (rZ0 + rZ1) / 2;
   const rW = rZ1 - rZ0;
-  const rH = 2.75;
+  const rH = 2.25;
 
   // rotateY(-PI/2) maps (sx, sy, sz) -> (-sz, sy, sx), so sx = worldZ and normal +sz points -X into hall
   const rearShape = new THREE.Shape();
@@ -1128,26 +1205,67 @@ function buildHall2Shell(root, mat) {
   rearTopRev.castShadow = true;
   rearWallGroup.add(rearTopRev);
 
-  const rearVestibule = new THREE.Mesh(
-    new THREE.PlaneGeometry(rW - 0.04, rH - 0.04),
-    mat.doorVestibule
-  );
-  rearVestibule.rotation.y = -Math.PI / 2;
-  rearVestibule.position.set(halfL + 0.165, rH / 2, rMidZ);
-  rearWallGroup.add(rearVestibule);
-
-  const rearDoorBack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, rH + 0.8, rW + 0.4),
-    mat.exteriorShell
-  );
-  rearDoorBack.position.set(halfL + 0.22, (rH + 0.72) / 2, rMidZ);
-  rearDoorBack.castShadow = true;
-  rearWallGroup.add(rearDoorBack);
-
-  const rearGlassDoor = buildDoubleGlassDoor(rW, rH, 2.18);
+  const rearGlassDoor = buildDoubleGlassDoor(rW, rH, 1.82, { handleLen: 0.65, handleY: 1.05 });
   rearGlassDoor.rotation.y = -Math.PI / 2;
   rearGlassDoor.position.set(halfL + 0.115, 0, rMidZ);
   rearWallGroup.add(rearGlassDoor);
+
+  // Adjacent bright minimalist foyer stub room (2.6m wide x 3.1m tall x 2.0m deep) behind main entrance glass door
+  const fDepth = 2.0;
+  const fWidth = 2.6;
+  const fHeight = 3.1;
+  const fStartX = halfL + 0.12;
+  const fMidX = fStartX + fDepth / 2;
+
+  const foyerFloor = new THREE.Mesh(new THREE.PlaneGeometry(fDepth, fWidth), mat.foyerFloor);
+  foyerFloor.rotation.x = -Math.PI / 2;
+  foyerFloor.position.set(fMidX, 0.005, rMidZ);
+  foyerFloor.receiveShadow = true;
+  rearWallGroup.add(foyerFloor);
+
+  const foyerCeil = new THREE.Mesh(new THREE.PlaneGeometry(fDepth, fWidth), mat.foyerWall);
+  foyerCeil.rotation.x = Math.PI / 2;
+  foyerCeil.position.set(fMidX, fHeight - 0.02, rMidZ);
+  rearWallGroup.add(foyerCeil);
+
+  const foyerBack = new THREE.Mesh(new THREE.PlaneGeometry(fWidth, fHeight), mat.foyerWall);
+  foyerBack.rotation.y = -Math.PI / 2;
+  foyerBack.position.set(fStartX + fDepth - 0.02, fHeight / 2, rMidZ);
+  rearWallGroup.add(foyerBack);
+
+  for (const side of [-1, 1]) {
+    const fSide = new THREE.Mesh(new THREE.PlaneGeometry(fDepth, fHeight), mat.foyerWall);
+    fSide.rotation.y = side < 0 ? 0 : Math.PI;
+    fSide.position.set(fMidX, fHeight / 2, rMidZ + side * (fWidth / 2 - 0.02));
+    rearWallGroup.add(fSide);
+  }
+
+  // Opaque exterior shell wrapping foyer stub so outdoor sun cannot leak through
+  const foyerShellBack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, fHeight + 0.14, fWidth + 0.24),
+    mat.exteriorShell
+  );
+  foyerShellBack.position.set(fStartX + fDepth + 0.06, fHeight / 2, rMidZ);
+  foyerShellBack.castShadow = true;
+  rearWallGroup.add(foyerShellBack);
+
+  const foyerShellRoof = new THREE.Mesh(
+    new THREE.BoxGeometry(fDepth + 0.24, 0.14, fWidth + 0.24),
+    mat.exteriorShell
+  );
+  foyerShellRoof.position.set(fMidX, fHeight + 0.07, rMidZ);
+  foyerShellRoof.castShadow = true;
+  rearWallGroup.add(foyerShellRoof);
+
+  for (const side of [-1, 1]) {
+    const fShellSide = new THREE.Mesh(
+      new THREE.BoxGeometry(fDepth + 0.24, fHeight + 0.14, 0.12),
+      mat.exteriorShell
+    );
+    fShellSide.position.set(fMidX, fHeight / 2, rMidZ + side * (fWidth / 2 + 0.06));
+    fShellSide.castShadow = true;
+    rearWallGroup.add(fShellSide);
+  }
 
   return {
     leftWallGroup,
@@ -1156,7 +1274,6 @@ function buildHall2Shell(root, mat) {
     ceilingAttachments,
     rightDynamicWindows,
     leftDynamicWindows,
-    windowPanes,
     blinds,
   };
 }
@@ -1496,7 +1613,7 @@ function createBoxTruss(parent, trussX, trussY, lengthZ, ceilingY, mat, bays = 1
   return { group, halfBox, chordRadius };
 }
 
-function buildPar64LongNoseFixture(mat) {
+function buildPar64LongNoseFixture(mat, lensMat) {
   const headPivot = new THREE.Group();
 
   // Slim matte-black cylindrical barrel (local +Z = front lens direction)
@@ -1533,8 +1650,8 @@ function buildPar64LongNoseFixture(mat) {
   rim.position.set(0, 0, 0.195);
   headPivot.add(rim);
 
-  // Recessed glowing warm tungsten 3200K PAR 64 lens
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.073, 16), mat.par64Lens);
+  // Recessed glowing warm tungsten 3200K PAR 64 lens (unique material per fixture)
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.073, 16), lensMat);
   lens.position.set(0, 0, 0.182);
   headPivot.add(lens);
 
@@ -1560,7 +1677,7 @@ function buildPar64LongNoseFixture(mat) {
   return headPivot;
 }
 
-function buildFreeColorLedParFixture(mat) {
+function buildFreeColorLedParFixture(mat, faceMat) {
   const headPivot = new THREE.Group();
 
   // Compact matte-black ribbed drum (Free Color P1810 / P543 silhouette, local +Z = front LED face)
@@ -1601,19 +1718,19 @@ function buildFreeColorLedParFixture(mat) {
     headPivot.add(badge);
   }
 
-  // Front bezel collar + circular 18-LED TIR lens faceplate
+  // Front bezel collar + circular 18-LED TIR lens faceplate (unique material per fixture)
   const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.01, 8, 22), mat.darkMetal);
   bezel.position.set(0, 0, 0.062);
   headPivot.add(bezel);
 
-  const ledFace = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), mat.freeColorFace);
+  const ledFace = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), faceMat);
   ledFace.position.set(0, 0, 0.065);
   headPivot.add(ledFace);
 
   return headPivot;
 }
 
-function buildHall2TrussesAndLights(parent, mat) {
+function buildHall2TrussesAndLights(parent, mat, par64LensMats, freeColorFaceMats) {
   const rigGroup = new THREE.Group();
   rigGroup.name = 'Hall2TrussesAndLights';
   parent.add(rigGroup);
@@ -1636,7 +1753,7 @@ function buildHall2TrussesAndLights(parent, mat) {
   const frontChordX = frontTrussX - frontTruss.halfBox;
   const frontChordY = frontTrussY - frontTruss.halfBox;
 
-  for (const zPos of frontParZs) {
+  frontParZs.forEach((zPos, i) => {
     const anchor = new THREE.Group();
     anchor.position.set(frontChordX, frontChordY, zPos);
     rigGroup.add(anchor);
@@ -1675,11 +1792,11 @@ function buildHall2TrussesAndLights(parent, mat) {
       swivel.add(knob);
     }
 
-    const headPivot = buildPar64LongNoseFixture(mat);
+    const headPivot = buildPar64LongNoseFixture(mat, par64LensMats[i]);
     headPivot.position.set(0, pivotYOffset, 0);
     headPivot.rotation.x = Math.atan2(-toTarget.y, horizDist);
     swivel.add(headPivot);
-  }
+  });
 
   // 2. Backlight Aluminum Box Truss (X = -6.10, Y = 4.62, length 6.00m) hung from backstage ceiling (6.70m)
   const backTrussX = -6.1;
@@ -1694,12 +1811,12 @@ function buildHall2TrussesAndLights(parent, mat) {
     18
   );
 
-  // 6 Budget Static Free Color LED PARs clamped to lower +X chord aiming forward/down onto stage
+  // 6 Budget Static Free Color RGBW LED PARs clamped to lower +X chord aiming forward/down onto stage
   const backParZs = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
   const backChordX = backTrussX + backTruss.halfBox;
   const backChordY = backTrussY - backTruss.halfBox;
 
-  for (const zPos of backParZs) {
+  backParZs.forEach((zPos, i) => {
     const anchor = new THREE.Group();
     anchor.position.set(backChordX, backChordY, zPos);
     rigGroup.add(anchor);
@@ -1747,11 +1864,11 @@ function buildHall2TrussesAndLights(parent, mat) {
       swivel.add(knob);
     }
 
-    const headPivot = buildFreeColorLedParFixture(mat);
+    const headPivot = buildFreeColorLedParFixture(mat, freeColorFaceMats[i]);
     headPivot.position.set(0, pivotYOffset, 0);
     headPivot.rotation.x = Math.atan2(-toTarget.y, horizDist);
     swivel.add(headPivot);
-  }
+  });
 
   // Subtle compact broadcast cameras clamped at truss centers (positioned strictly behind Cam 5 / Cam 6 lenses)
   function addTrussBroadcastCam(cx, cy, faceDirX) {
@@ -1777,7 +1894,7 @@ function buildHall2TrussesAndLights(parent, mat) {
   addTrussBroadcastCam(frontTrussX - 0.11, frontTrussY - 0.22, -1); // Lens tip at x = 2.165 (behind Cam 5 at 2.05)
   addTrussBroadcastCam(backTrussX + 0.11, backTrussY - 0.22, 1); // Lens tip at x = -5.915 (behind Cam 6 at -5.78)
 
-  return { frontTrussX, frontTrussY, backTrussX, backTrussY };
+  return { frontTrussX, frontTrussY, backTrussX, backTrussY, frontParZs, backParZs };
 }
 
 function buildHall2LedScreen(root, mat, rigMeta) {
@@ -1872,70 +1989,107 @@ function buildHall2LedScreen(root, mat, rigMeta) {
   return { screenX, screenCenterY, screenW, screenH, displayMesh: display };
 }
 
+export const HOUSE_COLOR_PRESETS = [
+  { id: 'warm', label: 'Тёплый', r: 1.0, g: 0.945, b: 0.863 },
+  { id: 'neutral', label: 'Белый', r: 1.0, g: 1.0, b: 1.0 },
+  { id: 'amber', label: 'Янтарь', r: 1.0, g: 0.667, b: 0.267 },
+  { id: 'blue', label: 'Синий', r: 0.231, g: 0.486, b: 1.0 },
+  { id: 'purple', label: 'Пурпур', r: 0.659, g: 0.298, b: 1.0 },
+  { id: 'teal', label: 'Бирюза', r: 0.18, g: 0.902, b: 0.773 },
+];
+
+export const STAGE_SCENES = [
+  {
+    id: 'standard',
+    label: 'Стандарт',
+    frontPars: [0.85, 0.85, 0.85, 0.85],
+    backLeds: Array.from({ length: 6 }, () => ({ dimmer: 1.0, r: 0, g: 0, b: 0, w: 1.0 })),
+  },
+  {
+    id: 'sermon',
+    label: 'Проповедь',
+    frontPars: [0.5, 1.0, 1.0, 0.5],
+    backLeds: Array.from({ length: 6 }, () => ({ dimmer: 0.65, r: 0.08, g: 0.16, b: 0.36, w: 0.9 })),
+  },
+  {
+    id: 'worship',
+    label: 'Поклонение',
+    frontPars: [0.32, 0.64, 0.64, 0.32],
+    backLeds: [
+      { dimmer: 1.0, r: 0.1, g: 0.25, b: 1.0, w: 0.04 },
+      { dimmer: 1.0, r: 0.58, g: 0.14, b: 1.0, w: 0.04 },
+      { dimmer: 1.0, r: 0.08, g: 0.32, b: 1.0, w: 0.05 },
+      { dimmer: 1.0, r: 0.08, g: 0.32, b: 1.0, w: 0.05 },
+      { dimmer: 1.0, r: 0.58, g: 0.14, b: 1.0, w: 0.04 },
+      { dimmer: 1.0, r: 0.1, g: 0.25, b: 1.0, w: 0.04 },
+    ],
+  },
+  {
+    id: 'sunset',
+    label: 'Закат',
+    frontPars: [0.82, 0.92, 0.92, 0.82],
+    backLeds: [
+      { dimmer: 1.0, r: 0.95, g: 0.18, b: 0.12, w: 0.04 },
+      { dimmer: 1.0, r: 1.0, g: 0.42, b: 0.06, w: 0.08 },
+      { dimmer: 1.0, r: 1.0, g: 0.68, b: 0.14, w: 0.12 },
+      { dimmer: 1.0, r: 1.0, g: 0.68, b: 0.14, w: 0.12 },
+      { dimmer: 1.0, r: 1.0, g: 0.36, b: 0.14, w: 0.06 },
+      { dimmer: 1.0, r: 0.86, g: 0.12, b: 0.28, w: 0.04 },
+    ],
+  },
+];
+
+export const STAGE_CHASES = [
+  { id: 'chase_wave', label: 'Волна' },
+  { id: 'chase_runner', label: 'Бегущий' },
+  { id: 'chase_spectrum', label: 'Радуга' },
+  { id: 'chase_pulse', label: 'Пульс' },
+];
+
+const _tmpRgbColor = new THREE.Color();
+
+function applyRgbwToColor(targetColor, r, g, b, w) {
+  const cr = Math.max(0, r) + Math.max(0, w);
+  const cg = Math.max(0, g) + Math.max(0, w) * 0.985;
+  const cb = Math.max(0, b) + Math.max(0, w) * 0.95;
+  const peak = Math.max(cr, cg, cb);
+  if (peak <= 1e-4) {
+    targetColor.setRGB(0, 0, 0, THREE.SRGBColorSpace);
+    return 0;
+  }
+  const inv = peak > 1 ? 1 / peak : 1;
+  targetColor.setRGB(cr * inv, cg * inv, cb * inv, THREE.SRGBColorSpace);
+  return Math.min(1.45, Math.min(1, peak) + Math.max(0, peak - 1) * 0.22);
+}
+
 function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
-  const hemiLight = new THREE.HemisphereLight(0xeef0ee, 0x38322c, 0.48);
+  const hemiLight = new THREE.HemisphereLight(0xeef2f6, 0x38322c, 0.25);
   root.add(hemiLight);
 
-  // Studio key directional light illuminating the stepped birch cutaway silhouette
-  const studioKey = new THREE.DirectionalLight(0xfff7ec, 1.25);
-  studioKey.position.set(16.0, 19.0, 17.5);
-  studioKey.castShadow = true;
-  studioKey.shadow.mapSize.set(2048, 2048);
-  studioKey.shadow.camera.near = 2;
-  studioKey.shadow.camera.far = 56;
-  studioKey.shadow.camera.left = -14;
-  studioKey.shadow.camera.right = 14;
-  studioKey.shadow.camera.top = 14;
-  studioKey.shadow.camera.bottom = -14;
-  studioKey.shadow.bias = -0.0005;
-  studioKey.shadow.normalBias = 0.03;
-  root.add(studioKey);
+  // Single parallel outdoor sun/moon key aligned with HDRI exterior shining through -Z windows & courtyard glass door
+  const outdoorSun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+  outdoorSun.position.set(5.0, 14.5, -19.5);
+  outdoorSun.target.position.set(0, 1.0, 0);
+  outdoorSun.castShadow = true;
+  outdoorSun.shadow.mapSize.set(2048, 2048);
+  outdoorSun.shadow.camera.near = 2;
+  outdoorSun.shadow.camera.far = 52;
+  outdoorSun.shadow.camera.left = -14;
+  outdoorSun.shadow.camera.right = 14;
+  outdoorSun.shadow.camera.top = 14;
+  outdoorSun.shadow.camera.bottom = -14;
+  outdoorSun.shadow.bias = -0.0006;
+  outdoorSun.shadow.normalBias = 0.025;
+  root.add(outdoorSun);
+  root.add(outdoorSun.target);
 
-  // Cool rim directional light separating dark shell from dark studio backdrop
-  const studioRim = new THREE.DirectionalLight(0xd0dce6, 0.4);
-  studioRim.position.set(-14.0, 11.0, -15.0);
-  root.add(studioRim);
+  // Exterior-only cutaway fill (automatically disabled when leftWallGroup is visible inside camera views)
+  const cutawayFill = new THREE.DirectionalLight(0xfff6ea, 0.55);
+  cutawayFill.position.set(14.0, 15.0, 16.0);
+  cutawayFill.castShadow = false;
+  root.add(cutawayFill);
 
-  // Daylight / moonlight SpotLights pouring through backstage & duplicated auditorium windows
-  const daylightLights = [];
-
-  const bsSun = new THREE.SpotLight(0xfff2dc, 115, 24, Math.PI / 2.5, 0.58, 1.3);
-  bsSun.position.set(-6.5, 4.35, -5.45);
-  bsSun.target.position.set(-6.5, 1.05, 1.2);
-  bsSun.castShadow = true;
-  bsSun.shadow.mapSize.set(1024, 1024);
-  bsSun.shadow.camera.near = 0.8;
-  bsSun.shadow.bias = -0.0006;
-  bsSun.shadow.normalBias = 0.025;
-  bsSun.userData = {
-    baseIntensity: 115,
-    dayColor: 0xfff2dc,
-    nightColor: 0x7c9ec8,
-    nightMult: 0.09,
-  };
-  root.add(bsSun);
-  root.add(bsSun.target);
-  daylightLights.push(bsSun);
-
-  const audSun = new THREE.SpotLight(0xfff2dc, 135, 26, Math.PI / 2.45, 0.5, 1.3);
-  audSun.position.set(3.5, 4.7, -6.8);
-  audSun.target.position.set(3.5, 0.0, 1.5);
-  audSun.castShadow = true;
-  audSun.shadow.mapSize.set(1024, 1024);
-  audSun.shadow.camera.near = 1.0;
-  audSun.shadow.bias = -0.0012;
-  audSun.shadow.normalBias = 0.022;
-  audSun.userData = {
-    baseIntensity: 135,
-    dayColor: 0xfff2dc,
-    nightColor: 0x7c9ec8,
-    nightMult: 0.09,
-  };
-  root.add(audSun);
-  root.add(audSun.target);
-  daylightLights.push(audSun);
-
-  // 11 real downward SpotLights aligned directly with every recessed ceiling LED downlight (9 aud + 2 backstage)
+  // 11 real downward smart RGB SpotLights aligned directly with every recessed ceiling LED downlight
   const houseLights = [];
   for (const dl of ceilingMeta.audDownlights) {
     const spot = new THREE.SpotLight(0xfff1dc, 18, 11.5, Math.PI / 2.65, 0.78, 1.55);
@@ -1958,39 +2112,41 @@ function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
     houseLights.push(spot);
   }
 
-  // Focused front-fill PAR 64 warm tungsten wash SpotLights (tight 24-deg half-angle)
+  // 4 individually addressable front-fill PAR 64 warm tungsten SpotLights
   const frontParLights = [];
-  for (const lz of [-1.45, 1.45]) {
-    const spot = new THREE.SpotLight(0xffe6be, 58, 16, Math.PI / 7.5, 0.52, 1.45);
+  rigMeta.frontParZs.forEach((lz) => {
+    const spot = new THREE.SpotLight(0xffe4bc, 48, 15, Math.PI / 7.8, 0.56, 1.45);
     spot.position.set(2.15, 4.28, lz);
-    spot.target.position.set(-2.5, 1.55, lz * 0.65);
+    spot.target.position.set(-2.5, 1.45, lz * 0.72);
     spot.castShadow = true;
-    spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.mapSize.set(512, 512);
     spot.shadow.bias = -0.0006;
     spot.shadow.normalBias = 0.025;
-    spot.userData.baseIntensity = 58;
+    spot.userData.baseIntensity = 48;
     root.add(spot);
     root.add(spot.target);
     frontParLights.push(spot);
-  }
+  });
 
-  // Backlight truss Free Color static LED PAR pure white wash SpotLights (shadow-casting to stop side-wall bleed)
+  // 6 individually addressable Free Color RGBW LED PAR SpotLights (only inner pair casts shadows for speed)
   const backLedLights = [];
-  for (const lz of [-1.5, 1.5]) {
-    const spot = new THREE.SpotLight(0xfffef8, 52, 8.8, Math.PI / 5.1, 0.82, 1.45);
+  rigMeta.backParZs.forEach((lz, i) => {
+    const spot = new THREE.SpotLight(0xfffef8, 32, 8.4, Math.PI / 5.4, 0.78, 1.5);
     spot.position.set(rigMeta.backTrussX + 0.25, rigMeta.backTrussY - 0.3, lz);
-    spot.target.position.set(-3.6, 1.05, lz * 0.45);
-    spot.castShadow = true;
-    spot.shadow.mapSize.set(1024, 1024);
-    spot.shadow.camera.near = 1.2;
-    spot.shadow.camera.far = 10.0;
-    spot.shadow.bias = -0.0005;
-    spot.shadow.normalBias = 0.025;
-    spot.userData.baseIntensity = 52;
+    spot.target.position.set(-3.6, 1.05, lz * 0.62);
+    spot.castShadow = i === 1 || i === 4;
+    if (spot.castShadow) {
+      spot.shadow.mapSize.set(512, 512);
+      spot.shadow.camera.near = 1.2;
+      spot.shadow.camera.far = 10.0;
+      spot.shadow.bias = -0.0005;
+      spot.shadow.normalBias = 0.025;
+    }
+    spot.userData.baseIntensity = 32;
     root.add(spot);
     root.add(spot.target);
     backLedLights.push(spot);
-  }
+  });
 
   // Subtle neutral spill light emitted by the 16:9 LED video wall onto the walnut stage when powered ON
   const ledScreenLight = new THREE.PointLight(0xd0d8e4, 7.5, 8.5, 1.65);
@@ -2000,9 +2156,8 @@ function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
 
   return {
     hemiLight,
-    studioKey,
-    studioRim,
-    daylightLights,
+    outdoorSun,
+    cutawayFill,
     houseLights,
     frontParLights,
     backLedLights,
@@ -2020,7 +2175,22 @@ export const hall2Definition = {
   iconType: 'auditorium',
   hasWindows: true,
   hasLedScreen: true,
-  fogDensity: 0.012,
+  hasHdri: true,
+  hasDmxConsole: true,
+  stageScenes: STAGE_SCENES,
+  stageChases: STAGE_CHASES,
+  houseColorPresets: HOUSE_COLOR_PRESETS,
+  fogDensity: 0,
+  cameraBounds: {
+    xMin: -9.15,
+    xMax: 9.15,
+    zMin: -4.1,
+    zMax: 4.1,
+    yMin: 0.65,
+    yMaxAud: 4.9,
+    yMaxBs: 6.3,
+    prosceniumX: -3.1,
+  },
   controls: {
     minDistance: 2.2,
     maxDistance: 52,
@@ -2060,13 +2230,13 @@ export const hall2Definition = {
     cam5: {
       label: 'Камера 5',
       pos: new THREE.Vector3(2.05, 4.3, 0.0),
-      target: new THREE.Vector3(-5.6, 2.2, 0.0),
+      target: new THREE.Vector3(-5.6, 1.75, 0.0),
       fov: 50,
     },
     cam6: {
       label: 'Камера 6',
       pos: new THREE.Vector3(-5.78, 4.34, 0.0),
-      target: new THREE.Vector3(8.2, 1.45, 0.0),
+      target: new THREE.Vector3(-0.85, 1.05, 0.0),
       fov: 58,
     },
   },
@@ -2091,8 +2261,8 @@ export const hall2Definition = {
       type: 'static',
       fromPos: [2.05, 4.3, 0.0],
       toPos: [2.05, 4.3, 0.0],
-      fromTarget: [-5.6, 2.2, 0.0],
-      toTarget: [-5.6, 2.2, 0.0],
+      fromTarget: [-5.6, 1.75, 0.0],
+      toTarget: [-5.6, 1.75, 0.0],
       fromFov: 50,
       toFov: 50,
     },
@@ -2115,8 +2285,8 @@ export const hall2Definition = {
       type: 'static',
       fromPos: [-5.78, 4.34, 0.0],
       toPos: [-5.78, 4.34, 0.0],
-      fromTarget: [8.2, 1.45, 0.0],
-      toTarget: [8.2, 1.45, 0.0],
+      fromTarget: [-0.85, 1.05, 0.0],
+      toTarget: [-0.85, 1.05, 0.0],
       fromFov: 58,
       toFov: 58,
     },
@@ -2140,192 +2310,255 @@ export const hall2Definition = {
       root,
       lights,
       materials,
+      par64LensMats,
+      freeColorFaceMats,
       leftWallGroup,
       rearWallGroup,
       roofGroup,
-      windowPanes,
       blinds,
       ledMeta,
     } = built;
 
-    let currentDayMode = null;
+    let cachedParMult = 1.2;
+    let cachedBackLedMult = 1.45;
+
+    function applyFrontPar(i, dimmer, stageOn, parMult) {
+      const spot = lights.frontParLights[i];
+      const lensMat = par64LensMats[i];
+      const lvl = Math.max(0, Math.min(1, dimmer));
+      const active = stageOn && lvl > 0.002;
+      if (spot) {
+        spot.visible = active;
+        spot.intensity = active ? spot.userData.baseIntensity * parMult * lvl : 0;
+      }
+      if (lensMat) {
+        lensMat.emissiveIntensity = active ? 0.15 + 2.35 * lvl * Math.max(0.65, parMult) : 0.04;
+      }
+    }
+
+    function applyBackLed(i, ch, stageOn, backLedMult) {
+      const spot = lights.backLedLights[i];
+      const faceMat = freeColorFaceMats[i];
+      const dim = Math.max(0, Math.min(1, ch.dimmer ?? 1));
+      const energy = applyRgbwToColor(_tmpRgbColor, ch.r ?? 0, ch.g ?? 0, ch.b ?? 0, ch.w ?? 0);
+      const active = stageOn && dim > 0.002 && energy > 0.002;
+      if (spot) {
+        spot.visible = active;
+        if (active) {
+          spot.color.copy(_tmpRgbColor);
+          spot.intensity = spot.userData.baseIntensity * backLedMult * dim * energy;
+        } else {
+          spot.intensity = 0;
+        }
+      }
+      if (faceMat) {
+        if (active) {
+          faceMat.emissive.copy(_tmpRgbColor);
+          faceMat.emissiveIntensity = (0.35 + 1.9 * dim) * Math.max(0.65, backLedMult);
+        } else {
+          faceMat.emissive.setHex(0x111316);
+          faceMat.emissiveIntensity = 0.04;
+        }
+      }
+    }
+
+    function applyHouseLights(houseState, houseOn, houseMult) {
+      const dim = Math.max(0, Math.min(1, houseState?.dimmer ?? 0.85));
+      const r = Math.max(0, Math.min(1, houseState?.r ?? 1.0));
+      const g = Math.max(0, Math.min(1, houseState?.g ?? 0.945));
+      const b = Math.max(0, Math.min(1, houseState?.b ?? 0.863));
+      _tmpRgbColor.setRGB(r, g, b, THREE.SRGBColorSpace);
+      const active = houseOn && dim > 0.002 && r + g + b > 0.003;
+
+      lights.houseLights.forEach((spot) => {
+        spot.visible = active;
+        if (active) {
+          spot.color.copy(_tmpRgbColor);
+          spot.intensity = spot.userData.baseIntensity * houseMult * dim;
+        } else {
+          spot.intensity = 0;
+        }
+      });
+
+      if (active) {
+        materials.houseLightLens.emissive.copy(_tmpRgbColor);
+        materials.houseLightLens.emissiveIntensity = 0.25 + 2.15 * dim;
+      } else {
+        materials.houseLightLens.emissive.setHex(0x111214);
+        materials.houseLightLens.emissiveIntensity = 0.04;
+      }
+    }
 
     return {
       root,
       lights,
       materials,
       ledMeta,
-      applyState({ lightMode = 'both', envMode = 'day_open', screenEnabled = false, screenHasVideo = false }) {
+      applyState({
+        lightMode = 'stage',
+        envMode = 'day_open',
+        screenEnabled = false,
+        screenHasVideo = false,
+        dmxState = null,
+      }) {
         const stageOn = lightMode === 'both' || lightMode === 'stage';
         const houseOn = lightMode === 'both' || lightMode === 'house';
         const isBlackout = envMode === 'day_blackout';
         const isNight = envMode === 'night';
 
-        // Combined look matrix for natural exposure, ambient fill, and stage/house balance
         let exposure = 1.0;
-        let envIntensity = 0.34;
-        let hemi = 0.48;
-        let studioKey = 1.25;
-        let studioRim = 0.4;
-        let houseMult = 0.92;
-        let parMult = 0.72;
-        let backLedMult = 0.85;
+        let envIntensity = 0.24;
+        let backgroundIntensity = 1.0;
+        let hemi = 0.24;
+        let cutawayBase = 0.55;
+        let houseMult = 1.0;
+        let parMult = 1.25;
+        let backLedMult = 1.5;
 
-        if (lightMode === 'both') {
-          if (envMode === 'day_open') {
-            exposure = 1.0;
-            envIntensity = 0.34;
-            hemi = 0.48;
-            studioKey = 1.25;
-            studioRim = 0.4;
-            houseMult = 0.92;
-            parMult = 0.72;
-            backLedMult = 0.85;
-          } else if (isBlackout) {
-            exposure = 0.96;
-            envIntensity = 0.2;
-            hemi = 0.22;
-            studioKey = 0.65;
-            studioRim = 0.28;
-            houseMult = 1.05;
-            parMult = 0.95;
-            backLedMult = 1.2;
-          } else {
-            exposure = 0.96;
-            envIntensity = 0.2;
-            hemi = 0.22;
-            studioKey = 0.55;
-            studioRim = 0.3;
-            houseMult = 1.05;
-            parMult = 0.95;
-            backLedMult = 1.25;
-          }
-        } else if (lightMode === 'stage') {
+        if (lightMode === 'stage') {
           houseMult = 0;
           if (envMode === 'day_open') {
-            exposure = 0.96;
-            envIntensity = 0.22;
-            hemi = 0.26;
-            studioKey = 0.75;
-            studioRim = 0.25;
-            parMult = 1.25;
+            exposure = 0.98;
+            envIntensity = 0.24;
+            backgroundIntensity = 0.95;
+            hemi = 0.22;
+            cutawayBase = 0.42;
+            parMult = 1.3;
             backLedMult = 1.65;
           } else if (isBlackout) {
-            exposure = 0.94;
-            envIntensity = 0.08;
-            hemi = 0.08;
-            studioKey = 0.14;
-            studioRim = 0.12;
-            parMult = 1.35;
+            exposure = 0.95;
+            envIntensity = 0.07;
+            backgroundIntensity = 0.34;
+            hemi = 0.07;
+            cutawayBase = 0.2;
+            parMult = 1.4;
             backLedMult = 1.85;
           } else {
-            exposure = 0.94;
-            envIntensity = 0.08;
-            hemi = 0.09;
-            studioKey = 0.12;
-            studioRim = 0.14;
-            parMult = 1.35;
+            exposure = 0.95;
+            envIntensity = 0.07;
+            backgroundIntensity = 0.78;
+            hemi = 0.08;
+            cutawayBase = 0.22;
+            parMult = 1.4;
             backLedMult = 1.9;
           }
-        } else {
-          // lightMode === 'house'
+        } else if (lightMode === 'house') {
           parMult = 0;
           backLedMult = 0;
           if (envMode === 'day_open') {
             exposure = 1.02;
-            envIntensity = 0.38;
-            hemi = 0.52;
-            studioKey = 1.3;
-            studioRim = 0.42;
-            houseMult = 1.15;
+            envIntensity = 0.42;
+            backgroundIntensity = 1.05;
+            hemi = 0.48;
+            cutawayBase = 0.65;
+            houseMult = 1.2;
           } else if (isBlackout) {
             exposure = 1.0;
-            envIntensity = 0.22;
-            hemi = 0.22;
-            studioKey = 0.62;
-            studioRim = 0.26;
-            houseMult = 1.25;
+            envIntensity = 0.16;
+            backgroundIntensity = 0.36;
+            hemi = 0.2;
+            cutawayBase = 0.45;
+            houseMult = 1.35;
           } else {
             exposure = 1.0;
-            envIntensity = 0.22;
-            hemi = 0.22;
-            studioKey = 0.52;
-            studioRim = 0.28;
-            houseMult = 1.25;
+            envIntensity = 0.18;
+            backgroundIntensity = 0.85;
+            hemi = 0.2;
+            cutawayBase = 0.45;
+            houseMult = 1.35;
+          }
+        } else {
+          // lightMode === 'both'
+          if (envMode === 'day_open') {
+            exposure = 1.0;
+            envIntensity = 0.38;
+            backgroundIntensity = 1.0;
+            hemi = 0.36;
+            cutawayBase = 0.58;
+            houseMult = 0.95;
+            parMult = 0.85;
+            backLedMult = 1.0;
+          } else if (isBlackout) {
+            exposure = 0.97;
+            envIntensity = 0.16;
+            backgroundIntensity = 0.36;
+            hemi = 0.18;
+            cutawayBase = 0.4;
+            houseMult = 1.08;
+            parMult = 1.05;
+            backLedMult = 1.25;
+          } else {
+            exposure = 0.97;
+            envIntensity = 0.16;
+            backgroundIntensity = 0.85;
+            hemi = 0.18;
+            cutawayBase = 0.4;
+            houseMult = 1.08;
+            parMult = 1.05;
+            backLedMult = 1.3;
           }
         }
+
+        cachedParMult = parMult;
+        cachedBackLedMult = backLedMult;
 
         lights.hemiLight.intensity = hemi;
-        lights.studioKey.intensity = studioKey;
-        lights.studioRim.intensity = studioRim;
+        lights.cutawayFill.intensity = cutawayBase;
 
-        // 16 real downward house SpotLights + fixture lens emissive
-        lights.houseLights.forEach((spot) => {
-          spot.visible = houseOn;
-          spot.intensity = houseOn ? spot.userData.baseIntensity * houseMult : 0;
-        });
-        materials.houseLightLens.emissiveIntensity = houseOn ? 2.15 : 0.05;
-
-        // Stage rig: front-fill PAR 64 & rear Free Color LED PARs
-        lights.frontParLights.forEach((spot) => {
-          spot.visible = stageOn;
-          spot.intensity = stageOn ? spot.userData.baseIntensity * parMult : 0;
-        });
-        materials.par64Lens.emissiveIntensity = stageOn ? 2.2 * Math.max(0.55, parMult) : 0.04;
-
-        lights.backLedLights.forEach((spot) => {
-          spot.visible = stageOn;
-          spot.intensity = stageOn ? spot.userData.baseIntensity * backLedMult : 0;
-        });
-        materials.freeColorFace.emissiveIntensity = stageOn
-          ? 1.45 * Math.max(0.55, backLedMult)
-          : 0.05;
-
-        // Window panes (day vs night) & blackout roller blinds
-        if (currentDayMode !== isNight) {
-          const nextPaneMat = isNight ? materials.windowNight : materials.windowLight;
-          for (const pane of windowPanes) {
-            pane.material = nextPaneMat;
-          }
-          currentDayMode = isNight;
+        // Outdoor HDRI-aligned sun / moonlight casting through -Z windows & tall courtyard glass door
+        if (isBlackout) {
+          lights.outdoorSun.visible = false;
+          lights.outdoorSun.intensity = 0;
+        } else if (isNight) {
+          lights.outdoorSun.visible = true;
+          lights.outdoorSun.color.setHex(0x7ca4dc);
+          lights.outdoorSun.intensity = 0.18;
+        } else {
+          lights.outdoorSun.visible = true;
+          lights.outdoorSun.color.setHex(0xfff4e0);
+          lights.outdoorSun.intensity = lightMode === 'stage' ? 1.8 : 2.2;
         }
-        materials.windowLight.emissiveIntensity = isBlackout ? 0.15 : 2.35;
 
+        // Dynamic blackout roller blinds (4 auditorium windows + tall courtyard glass door)
         for (const blind of blinds) {
           blind.fabricMesh.visible = isBlackout;
           blind.bottomBar.position.y = isBlackout ? blind.closedBarY : blind.openBarY;
           blind.bottomBar.updateMatrix();
         }
 
-        // Exterior light pouring through windows
-        lights.daylightLights.forEach((spot) => {
-          if (isBlackout) {
-            spot.visible = false;
-            spot.intensity = 0;
-          } else if (isNight) {
-            spot.visible = true;
-            spot.color.setHex(spot.userData.nightColor);
-            spot.intensity = spot.userData.baseIntensity * spot.userData.nightMult;
-          } else {
-            spot.visible = true;
-            spot.color.setHex(spot.userData.dayColor);
-            spot.intensity = spot.userData.baseIntensity * 0.9;
-          }
-        });
-
-        // Subtle foyer backdrop tone behind tall glass double doors
+        // Foyer interior walls gently dim at night behind the main entrance glass doors
         if (isNight) {
-          materials.doorVestibule.color.setHex(0x4b5668);
-          materials.doorVestibule.emissiveIntensity = 0.1;
+          materials.foyerWall.color.setHex(0xc8ced8);
+          materials.foyerWall.emissive.setHex(0x3a4250);
+          materials.foyerWall.emissiveIntensity = 0.12;
         } else if (isBlackout) {
-          materials.doorVestibule.color.setHex(0x7c828c);
-          materials.doorVestibule.emissiveIntensity = 0.14;
+          materials.foyerWall.color.setHex(0xdcded8);
+          materials.foyerWall.emissive.setHex(0xfff4e0);
+          materials.foyerWall.emissiveIntensity = 0.18;
         } else {
-          materials.doorVestibule.color.setHex(0xd6d9de);
-          materials.doorVestibule.emissiveIntensity = 0.28;
+          materials.foyerWall.color.setHex(0xf1efe9);
+          materials.foyerWall.emissive.setHex(0xfff7ea);
+          materials.foyerWall.emissiveIntensity = 0.28;
         }
 
-        // 16:9 LED screen state: off (dark matte) / standby graphic / hole-punch for CSS3D YouTube iframe
+        // Smart RGB House Downlights (11)
+        applyHouseLights(dmxState?.house, houseOn, houseMult);
+
+        // Front-fill PAR 64 (4 addressable dimmers)
+        const frontPars = dmxState?.frontPars || [0.85, 0.85, 0.85, 0.85];
+        for (let i = 0; i < 4; i++) {
+          applyFrontPar(i, frontPars[i] ?? 0.85, stageOn, parMult);
+        }
+
+        // Backlight Free Color RGBW LED PARs (6 addressable fixtures; skips static apply if chase is running and stage is on)
+        if (!dmxState?.activeChase || !stageOn) {
+          const backLeds = dmxState?.backLeds || STAGE_SCENES[0].backLeds;
+          for (let i = 0; i < 6; i++) {
+            applyBackLed(i, backLeds[i] || STAGE_SCENES[0].backLeds[i], stageOn, backLedMult);
+          }
+        }
+
+        // 16:9 LED screen state: off / standby / alpha=0 hole-punch for CSS3D YouTube iframe
         if (!screenEnabled) {
           ledMeta.displayMesh.material = materials.ledScreenOffMat;
           lights.ledScreenLight.visible = false;
@@ -2340,7 +2573,103 @@ export const hall2Definition = {
           lights.ledScreenLight.intensity = 7.5;
         }
 
-        return { exposure, envIntensity };
+        return {
+          exposure,
+          envIntensity,
+          backgroundIntensity,
+          hdriKey: isNight ? 'night' : 'day',
+          hdriRotationY: isNight ? 0.35 : -0.65,
+        };
+      },
+      applyChase(chaseId, timeSec, stageOn) {
+        if (!stageOn) return;
+        const backMult = cachedBackLedMult;
+        const parMult = cachedParMult;
+
+        if (chaseId === 'chase_wave') {
+          for (let i = 0; i < 6; i++) {
+            const phase = timeSec * 2.1 - i * 0.65;
+            const wave = 0.5 + 0.5 * Math.sin(phase);
+            applyBackLed(
+              i,
+              {
+                dimmer: 0.35 + 0.65 * wave,
+                r: 0.08 + 0.52 * wave,
+                g: 0.25 + 0.22 * (1 - wave),
+                b: 1.0,
+                w: 0.05 + 0.12 * wave,
+              },
+              true,
+              backMult
+            );
+          }
+          for (let i = 0; i < 4; i++) {
+            const w = 0.55 + 0.25 * Math.sin(timeSec * 1.1 + i * 0.7);
+            applyFrontPar(i, w, true, parMult);
+          }
+        } else if (chaseId === 'chase_runner') {
+          const head = ((timeSec * 2.8) % 6 + 6) % 6;
+          for (let i = 0; i < 6; i++) {
+            const d = Math.min(Math.abs(i - head), 6 - Math.abs(i - head));
+            const pulse = Math.max(0.08, 1 - d * 0.65);
+            applyBackLed(
+              i,
+              {
+                dimmer: pulse,
+                r: 1.0,
+                g: 0.48 * pulse + 0.12,
+                b: 0.08,
+                w: 0.45 * pulse * pulse,
+              },
+              true,
+              backMult
+            );
+          }
+          for (let i = 0; i < 4; i++) {
+            applyFrontPar(i, 0.55, true, parMult);
+          }
+        } else if (chaseId === 'chase_spectrum') {
+          for (let i = 0; i < 6; i++) {
+            const hue = ((timeSec * 0.18 + i / 6) % 1 + 1) % 1;
+            _tmpRgbColor.setHSL(hue, 0.92, 0.52);
+            applyBackLed(
+              i,
+              {
+                dimmer: 1.0,
+                r: _tmpRgbColor.r,
+                g: _tmpRgbColor.g,
+                b: _tmpRgbColor.b,
+                w: 0.04,
+              },
+              true,
+              backMult
+            );
+          }
+          for (let i = 0; i < 4; i++) {
+            applyFrontPar(i, 0.5, true, parMult);
+          }
+        } else if (chaseId === 'chase_pulse') {
+          const breath = 0.5 + 0.5 * Math.sin(timeSec * 2.2);
+          const odd = 0.5 + 0.5 * Math.sin(timeSec * 2.2 + Math.PI);
+          for (let i = 0; i < 6; i++) {
+            const p = i % 2 === 0 ? breath : odd;
+            applyBackLed(
+              i,
+              {
+                dimmer: 0.35 + 0.65 * p,
+                r: 0.92 * p + 0.08,
+                g: 0.25 * (1 - p),
+                b: 0.95 * (1 - p) + 0.18,
+                w: 0.18 * p,
+              },
+              true,
+              backMult
+            );
+          }
+          for (let i = 0; i < 4; i++) {
+            applyFrontPar(i, 0.48 + 0.38 * breath, true, parMult);
+          }
+        }
       },
       updateVisibility(camPos) {
         const halfL = HALL2.length / 2;
@@ -2350,6 +2679,9 @@ export const hall2Definition = {
             camPos.z < halfW - 0.05 &&
             camPos.x < halfL + 0.25 &&
             camPos.y < HALL2.backstageHeight + 0.05;
+          if (lights.cutawayFill) {
+            lights.cutawayFill.visible = !leftWallGroup.visible;
+          }
         }
         if (rearWallGroup) {
           rearWallGroup.visible =
@@ -2369,3 +2701,4 @@ export const hall2Definition = {
     };
   },
 };
+

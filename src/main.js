@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
+const CACHE_VER = '20261231-hall2-dmx-hdri';
+const HDRI_URLS = {
+  day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
+  night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
+};
 
 function getHallIconSvg(iconType) {
   if (iconType === 'auditorium') {
@@ -104,6 +110,40 @@ function easeInOutSine(t) {
   return -(Math.cos(Math.PI * t) - 1) / 2;
 }
 
+function rgbToCssHex(r, g, b) {
+  const toByte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  return (
+    '#' +
+    [toByte(r), toByte(g), toByte(b)]
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function createDefaultDmxState(hallDef) {
+  const baseScene = hallDef?.stageScenes?.[0];
+  const baseHouse = hallDef?.houseColorPresets?.[0] || { r: 1.0, g: 0.945, b: 0.863 };
+  return {
+    activeScene: baseScene?.id || 'standard',
+    activeChase: null,
+    chaseStartTime: 0,
+    chaseFrozen: false,
+    chaseFrozenSec: 0,
+    frontTarget: 'all',
+    backTarget: 'all',
+    frontPars: baseScene ? [...baseScene.frontPars] : [0.85, 0.85, 0.85, 0.85],
+    backLeds: baseScene
+      ? baseScene.backLeds.map((ch) => ({ ...ch }))
+      : Array.from({ length: 6 }, () => ({ dimmer: 1.0, r: 0, g: 0, b: 0, w: 1.0 })),
+    house: {
+      dimmer: 0.85,
+      r: baseHouse.r,
+      g: baseHouse.g,
+      b: baseHouse.b,
+    },
+  };
+}
+
 function init() {
   const canvas = document.getElementById('scene-canvas');
   const css3dLayer = document.getElementById('css3d-layer');
@@ -140,8 +180,9 @@ function init() {
   renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
+  const studioFog = new THREE.FogExp2(0x0b0c0d, 0.022);
   scene.background = null; // Keeps WebGL alpha=0 hole-punch functional over CSS3DRenderer
-  scene.fog = new THREE.FogExp2(0x0b0c0d, 0.022);
+  scene.fog = studioFog;
 
   // CSS3D layer behind WebGL canvas for crisp perspective-mapped YouTube iframe inside 3D LED bezel
   const css3dScene = new THREE.Scene();
@@ -156,11 +197,75 @@ function init() {
     css3dRenderer.setSize(window.innerWidth, window.innerHeight);
   }
 
-  // Studio PMREM reflection environment for realistic metallic, glass & varnished wood speculars
+  // Studio PMREM reflection environment (used for Hall 1)
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
+  const roomEnvTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = roomEnvTex;
   pmremGenerator.dispose();
+
+  // Cached 360-degree equirectangular HDRI maps (loaded lazily for halls with hasHdri: true)
+  const rgbeLoader = new RGBELoader();
+  const hdriCache = { day: null, night: null };
+  const hdriPromises = { day: null, night: null };
+  let activeHdriKey = 'day';
+  let activeHdriRotationY = -0.65;
+  let activeBackgroundIntensity = 1.0;
+
+  function applyEnvironmentForCurrentHall() {
+    if (!activeHallDef) return;
+    if (activeHallDef.hasHdri) {
+      scene.fog = null;
+      const tex = hdriCache[activeHdriKey];
+      if (tex) {
+        scene.environment = tex;
+        scene.background = tex;
+        scene.backgroundIntensity = activeBackgroundIntensity;
+        if (scene.backgroundRotation) scene.backgroundRotation.y = activeHdriRotationY;
+        if (scene.environmentRotation) scene.environmentRotation.y = activeHdriRotationY;
+      } else {
+        scene.environment = roomEnvTex;
+        scene.background = null;
+        ensureHdriLoaded(activeHdriKey);
+      }
+    } else {
+      scene.fog = studioFog;
+      scene.fog.density = activeHallDef.fogDensity ?? 0.022;
+      scene.environment = roomEnvTex;
+      scene.background = null;
+      if (scene.backgroundRotation) scene.backgroundRotation.y = 0;
+      if (scene.environmentRotation) scene.environmentRotation.y = 0;
+    }
+  }
+
+  function ensureHdriLoaded(key) {
+    if (hdriCache[key]) return Promise.resolve(hdriCache[key]);
+    if (hdriPromises[key]) return hdriPromises[key];
+    const url = HDRI_URLS[key];
+    if (!url) return Promise.resolve(null);
+
+    hdriPromises[key] = new Promise((resolve) => {
+      rgbeLoader.load(
+        url,
+        (tex) => {
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          hdriCache[key] = tex;
+          if (activeHallDef?.hasHdri && activeHdriKey === key) {
+            applyEnvironmentForCurrentHall();
+            renderer.shadowMap.needsUpdate = true;
+            requestRender(3);
+          }
+          resolve(tex);
+        },
+        undefined,
+        (err) => {
+          console.warn(`Failed to load HDRI "${key}"`, err);
+          hdriPromises[key] = null;
+          resolve(null);
+        }
+      );
+    });
+    return hdriPromises[key];
+  }
 
   const camera = new THREE.PerspectiveCamera(
     33,
@@ -168,6 +273,7 @@ function init() {
     0.1,
     180
   );
+  camera.rotation.order = 'YXZ';
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -191,6 +297,35 @@ function init() {
   const lightModeBtns = document.querySelectorAll('[data-light-mode]');
   const sectionWindows = document.getElementById('section-windows');
   const envModeBtns = document.querySelectorAll('[data-env-mode]');
+  const sectionDmx = document.getElementById('section-dmx');
+  const dmxTabBtns = document.querySelectorAll('[data-dmx-tab]');
+  const dmxPanes = document.querySelectorAll('[data-dmx-pane]');
+  const stageScenesGrid = document.getElementById('stage-scenes-grid');
+  const stageChasesGrid = document.getElementById('stage-chases-grid');
+  const frontParSelector = document.getElementById('front-par-selector');
+  const backLedSelector = document.getElementById('back-led-selector');
+  const sliderFrontDim = document.getElementById('slider-front-dim');
+  const valFrontDim = document.getElementById('val-front-dim');
+  const sliderBackDim = document.getElementById('slider-back-dim');
+  const valBackDim = document.getElementById('val-back-dim');
+  const sliderBackR = document.getElementById('slider-back-r');
+  const valBackR = document.getElementById('val-back-r');
+  const sliderBackG = document.getElementById('slider-back-g');
+  const valBackG = document.getElementById('val-back-g');
+  const sliderBackB = document.getElementById('slider-back-b');
+  const valBackB = document.getElementById('val-back-b');
+  const sliderBackW = document.getElementById('slider-back-w');
+  const valBackW = document.getElementById('val-back-w');
+  const houseDimPresetBtns = document.querySelectorAll('[data-house-dim]');
+  const sliderHouseDim = document.getElementById('slider-house-dim');
+  const valHouseDim = document.getElementById('val-house-dim');
+  const houseColorPresetsGrid = document.getElementById('house-color-presets');
+  const sliderHouseR = document.getElementById('slider-house-r');
+  const valHouseR = document.getElementById('val-house-r');
+  const sliderHouseG = document.getElementById('slider-house-g');
+  const valHouseG = document.getElementById('val-house-g');
+  const sliderHouseB = document.getElementById('slider-house-b');
+  const valHouseB = document.getElementById('val-house-b');
   const sectionLedScreen = document.getElementById('section-led-screen');
   const screenPowerBtns = document.querySelectorAll('[data-screen-power]');
   const screenControls = document.getElementById('screen-controls');
@@ -200,6 +335,13 @@ function init() {
   const btnLedPlayPause = document.getElementById('btn-led-playpause');
   const btnLedMute = document.getElementById('btn-led-mute');
   const ledUrlStatus = document.getElementById('led-url-status');
+  const aspectMaskOverlay = document.getElementById('aspect-mask-overlay');
+  const cameraRigDock = document.getElementById('camera-rig-dock');
+  const rigFovSlider = document.getElementById('rig-fov-slider');
+  const rigFovVal = document.getElementById('rig-fov-val');
+  const btnRigReset = document.getElementById('btn-rig-reset');
+  const rigActionBtns = document.querySelectorAll('[data-rig-action]');
+  const controlsHint = document.getElementById('controls-hint');
   const animStatusPill = document.getElementById('anim-status-pill');
   const animStatusText = document.getElementById('anim-status-text');
   const btnReset = document.getElementById('btn-reset');
@@ -210,8 +352,10 @@ function init() {
   let activeHallDef = null;
   let activeHall = null;
   let currentPresetKey = 'hero';
-  let currentLightMode = 'both';
+  let viewportMode = 'orbit'; // 'orbit' on 3D-модель, 'camera' on Камера 1..N
+  let currentLightMode = 'stage';
   let currentEnvMode = 'day_open';
+  let dmxState = createDefaultDmxState(null);
   let screenEnabled = false;
   let screenVideoId = null;
   let screenStartSeconds = 0;
@@ -220,6 +364,15 @@ function init() {
   let css3dScreenObj = null;
   let css3dIframe = null;
   let btnAnimation = null;
+
+  // Broadcast camera rig state (active when viewportMode === 'camera')
+  let camYaw = 0;
+  let camPitch = 0;
+  let isRigDragging = false;
+  let rigDragLastX = 0;
+  let rigDragLastY = 0;
+  let activeRigAction = null;
+  let lastRigTickTime = 0;
 
   let anim = null;
   const reel = {
@@ -241,6 +394,9 @@ function init() {
   const prevTarget = new THREE.Vector3();
   const tmpV1 = new THREE.Vector3();
   const tmpV2 = new THREE.Vector3();
+  const tmpForward = new THREE.Vector3();
+  const tmpRight = new THREE.Vector3();
+  const UP_VEC = new THREE.Vector3(0, 1, 0);
 
   function requestRender(frames = 2) {
     pendingRenderFrames = Math.max(pendingRenderFrames, frames);
@@ -268,6 +424,149 @@ function init() {
     ledUrlStatus.classList.toggle('is-ok', kind === 'ok');
   }
 
+  function isChaseAnimating() {
+    const stageOn = currentLightMode === 'stage' || currentLightMode === 'both';
+    return Boolean(
+      activeHall?.applyChase &&
+        activeHallDef?.hasDmxConsole &&
+        dmxState.activeChase &&
+        !dmxState.chaseFrozen &&
+        stageOn
+    );
+  }
+
+  // Broadcast camera rig helpers
+  const RIG_MIN_FOV = 14;
+  const RIG_MAX_FOV = 75;
+  const hudFooter = document.getElementById('hud-footer');
+
+  function syncRigFovUI() {
+    const fovRounded = Math.round(camera.fov);
+    if (rigFovSlider) {
+      rigFovSlider.value = String((RIG_MIN_FOV + RIG_MAX_FOV - camera.fov).toFixed(1));
+    }
+    if (rigFovVal) rigFovVal.textContent = `${fovRounded}°`;
+  }
+
+  function syncViewportModeUI() {
+    const inCameraMode = viewportMode === 'camera' && !reel.active;
+    const showMask = viewportMode === 'camera' || reel.active;
+
+    controls.enabled = !inCameraMode && !reel.active;
+    canvas.classList.toggle('is-camera-mode', inCameraMode);
+    if (aspectMaskOverlay) aspectMaskOverlay.classList.toggle('is-hidden', !showMask);
+    if (cameraRigDock) cameraRigDock.classList.toggle('is-hidden', !inCameraMode);
+    if (hudFooter) hudFooter.classList.toggle('is-hidden', inCameraMode || reel.active);
+    syncRigFovUI();
+
+    if (controlsHint) {
+      controlsHint.innerHTML =
+        '<span>ЛКМ — вращение</span>' +
+        '<span class="dot" aria-hidden="true">·</span>' +
+        '<span>ПКМ — сдвиг</span>' +
+        '<span class="dot" aria-hidden="true">·</span>' +
+        '<span>Колесо — приближение</span>';
+    }
+  }
+
+  function syncYawPitchFromLook(pos, target) {
+    tmpV1.subVectors(target, pos);
+    if (tmpV1.lengthSq() < 1e-8) return;
+    tmpV1.normalize();
+    camPitch = THREE.MathUtils.clamp(
+      Math.asin(THREE.MathUtils.clamp(tmpV1.y, -0.99, 0.99)),
+      -1.25,
+      1.25
+    );
+    camYaw = Math.atan2(-tmpV1.x, -tmpV1.z);
+  }
+
+  function applyCameraOrientationFromRig() {
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(camPitch, camYaw, 0);
+    tmpForward.set(0, 0, -1).applyEuler(camera.rotation).normalize();
+    controls.target.copy(camera.position).addScaledVector(tmpForward, 5.0);
+    camera.updateMatrixWorld();
+  }
+
+  function clampRigPosition(pos) {
+    const b = activeHallDef?.cameraBounds;
+    if (!b) return;
+    pos.x = THREE.MathUtils.clamp(pos.x, b.xMin, b.xMax);
+    pos.z = THREE.MathUtils.clamp(pos.z, b.zMin, b.zMax);
+    const yMax = pos.x < b.prosceniumX ? b.yMaxBs : b.yMaxAud;
+    pos.y = THREE.MathUtils.clamp(pos.y, b.yMin, yMax);
+  }
+
+  function performRigAction(action, dtSec) {
+    if (!action || viewportMode !== 'camera' || reel.active) return;
+    const moveSpeed = 2.4;
+    const vertSpeed = 1.65;
+    const panSpeed = 0.95;
+    const tiltSpeed = 0.72;
+    const zoomSpeed = 24.0;
+
+    tmpForward.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)).normalize();
+    tmpRight.crossVectors(tmpForward, UP_VEC).normalize();
+
+    let changed = false;
+    if (action === 'forward') {
+      camera.position.addScaledVector(tmpForward, moveSpeed * dtSec);
+      clampRigPosition(camera.position);
+      changed = true;
+    } else if (action === 'back') {
+      camera.position.addScaledVector(tmpForward, -moveSpeed * dtSec);
+      clampRigPosition(camera.position);
+      changed = true;
+    } else if (action === 'left') {
+      camera.position.addScaledVector(tmpRight, -moveSpeed * dtSec);
+      clampRigPosition(camera.position);
+      changed = true;
+    } else if (action === 'right') {
+      camera.position.addScaledVector(tmpRight, moveSpeed * dtSec);
+      clampRigPosition(camera.position);
+      changed = true;
+    } else if (action === 'up') {
+      camera.position.y += vertSpeed * dtSec;
+      clampRigPosition(camera.position);
+      changed = true;
+    } else if (action === 'down') {
+      camera.position.y -= vertSpeed * dtSec;
+      clampRigPosition(camera.position);
+      changed = true;
+    } else if (action === 'pan_left') {
+      camYaw += panSpeed * dtSec;
+      changed = true;
+    } else if (action === 'pan_right') {
+      camYaw -= panSpeed * dtSec;
+      changed = true;
+    } else if (action === 'tilt_up') {
+      camPitch = THREE.MathUtils.clamp(camPitch + tiltSpeed * dtSec, -1.25, 1.25);
+      changed = true;
+    } else if (action === 'tilt_down') {
+      camPitch = THREE.MathUtils.clamp(camPitch - tiltSpeed * dtSec, -1.25, 1.25);
+      changed = true;
+    } else if (action === 'zoom_in') {
+      camera.fov = THREE.MathUtils.clamp(camera.fov - zoomSpeed * dtSec, 14, 75);
+      camera.updateProjectionMatrix();
+      syncRigFovUI();
+      changed = true;
+    } else if (action === 'zoom_out') {
+      camera.fov = THREE.MathUtils.clamp(camera.fov + zoomSpeed * dtSec, 14, 75);
+      camera.updateProjectionMatrix();
+      syncRigFovUI();
+      changed = true;
+    }
+
+    if (changed) {
+      applyCameraOrientationFromRig();
+      if (activeHall) activeHall.updateVisibility(camera.position);
+      syncCss3dScreenVisibility();
+      requestRender(2);
+    }
+  }
+
+  // CSS3D LED Screen helpers
   function destroyCss3dScreen() {
     if (css3dIframe) {
       try {
@@ -400,7 +699,175 @@ function init() {
     });
   }
 
-  function applySceneState() {
+  // DMX UI rendering & synchronization
+  function setDmxTab(tabName) {
+    dmxTabBtns.forEach((btn) => {
+      const active = btn.getAttribute('data-dmx-tab') === tabName;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    dmxPanes.forEach((pane) => {
+      pane.classList.toggle('is-hidden', pane.getAttribute('data-dmx-pane') !== tabName);
+    });
+  }
+
+  function renderDmxControlsForHall() {
+    if (!sectionDmx || !activeHallDef) return;
+    const hasDmx = Boolean(activeHallDef.hasDmxConsole);
+    sectionDmx.classList.toggle('is-hidden', !hasDmx);
+    if (!hasDmx) return;
+
+    if (stageScenesGrid) {
+      stageScenesGrid.innerHTML = '';
+      (activeHallDef.stageScenes || []).forEach((sc) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.setAttribute('data-stage-scene', sc.id);
+        btn.textContent = sc.label;
+        btn.addEventListener('click', () => setStageScene(sc.id));
+        stageScenesGrid.appendChild(btn);
+      });
+    }
+
+    if (stageChasesGrid) {
+      stageChasesGrid.innerHTML = '';
+      (activeHallDef.stageChases || []).forEach((ch) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip chip-anim';
+        btn.setAttribute('data-stage-chase', ch.id);
+        btn.textContent = ch.label;
+        btn.addEventListener('click', () => setStageChase(ch.id));
+        stageChasesGrid.appendChild(btn);
+      });
+    }
+
+    if (frontParSelector) {
+      frontParSelector.innerHTML = '';
+      ['all', 0, 1, 2, 3].forEach((tgt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fixture-chip';
+        btn.setAttribute('data-front-target', String(tgt));
+        btn.textContent = tgt === 'all' ? 'Все' : String(tgt + 1);
+        btn.addEventListener('click', () => {
+          dmxState.frontTarget = tgt;
+          syncDmxUI();
+        });
+        frontParSelector.appendChild(btn);
+      });
+    }
+
+    if (backLedSelector) {
+      backLedSelector.innerHTML = '';
+      ['all', 0, 1, 2, 3, 4, 5].forEach((tgt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fixture-chip';
+        btn.setAttribute('data-back-target', String(tgt));
+        btn.textContent = tgt === 'all' ? 'Все' : String(tgt + 1);
+        btn.addEventListener('click', () => {
+          dmxState.backTarget = tgt;
+          syncDmxUI();
+        });
+        backLedSelector.appendChild(btn);
+      });
+    }
+
+    if (houseColorPresetsGrid) {
+      houseColorPresetsGrid.innerHTML = '';
+      (activeHallDef.houseColorPresets || []).forEach((preset) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch-btn';
+        btn.setAttribute('data-house-color', preset.id);
+        btn.innerHTML =
+          `<span class="swatch-dot" style="background:${rgbToCssHex(preset.r, preset.g, preset.b)}"></span>` +
+          `<span>${preset.label}</span>`;
+        btn.addEventListener('click', () => {
+          setHouseLight({ r: preset.r, g: preset.g, b: preset.b });
+        });
+        houseColorPresetsGrid.appendChild(btn);
+      });
+    }
+
+    syncDmxUI();
+  }
+
+  function syncDmxUI() {
+    if (!activeHallDef?.hasDmxConsole) return;
+
+    stageScenesGrid?.querySelectorAll('[data-stage-scene]').forEach((b) => {
+      b.classList.toggle(
+        'active',
+        !dmxState.activeChase && b.getAttribute('data-stage-scene') === dmxState.activeScene
+      );
+    });
+    stageChasesGrid?.querySelectorAll('[data-stage-chase]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-stage-chase') === dmxState.activeChase);
+    });
+
+    frontParSelector?.querySelectorAll('[data-front-target]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-front-target') === String(dmxState.frontTarget));
+    });
+    const fIdx = dmxState.frontTarget === 'all' ? 0 : dmxState.frontTarget;
+    const fVal = Math.round((dmxState.frontPars[fIdx] ?? 0.85) * 100);
+    if (sliderFrontDim) sliderFrontDim.value = String(fVal);
+    if (valFrontDim) valFrontDim.textContent = `${fVal}%`;
+
+    backLedSelector?.querySelectorAll('[data-back-target]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-back-target') === String(dmxState.backTarget));
+    });
+    const bIdx = dmxState.backTarget === 'all' ? 0 : dmxState.backTarget;
+    const bCh = dmxState.backLeds[bIdx] || { dimmer: 1, r: 0, g: 0, b: 0, w: 1 };
+    const bDim = Math.round((bCh.dimmer ?? 1) * 100);
+    const bR = Math.round((bCh.r ?? 0) * 255);
+    const bG = Math.round((bCh.g ?? 0) * 255);
+    const bB = Math.round((bCh.b ?? 0) * 255);
+    const bW = Math.round((bCh.w ?? 0) * 255);
+    if (sliderBackDim) sliderBackDim.value = String(bDim);
+    if (valBackDim) valBackDim.textContent = `${bDim}%`;
+    if (sliderBackR) sliderBackR.value = String(bR);
+    if (valBackR) valBackR.textContent = String(bR);
+    if (sliderBackG) sliderBackG.value = String(bG);
+    if (valBackG) valBackG.textContent = String(bG);
+    if (sliderBackB) sliderBackB.value = String(bB);
+    if (valBackB) valBackB.textContent = String(bB);
+    if (sliderBackW) sliderBackW.value = String(bW);
+    if (valBackW) valBackW.textContent = String(bW);
+
+    const hDim = Math.round((dmxState.house.dimmer ?? 0.85) * 100);
+    const hR = Math.round((dmxState.house.r ?? 1) * 255);
+    const hG = Math.round((dmxState.house.g ?? 0.945) * 255);
+    const hB = Math.round((dmxState.house.b ?? 0.863) * 255);
+    if (sliderHouseDim) sliderHouseDim.value = String(hDim);
+    if (valHouseDim) valHouseDim.textContent = `${hDim}%`;
+    if (sliderHouseR) sliderHouseR.value = String(hR);
+    if (valHouseR) valHouseR.textContent = String(hR);
+    if (sliderHouseG) sliderHouseG.value = String(hG);
+    if (valHouseG) valHouseG.textContent = String(hG);
+    if (sliderHouseB) sliderHouseB.value = String(hB);
+    if (valHouseB) valHouseB.textContent = String(hB);
+
+    houseDimPresetBtns.forEach((btn) => {
+      const targetDim = parseFloat(btn.getAttribute('data-house-dim') || '0');
+      btn.classList.toggle('active', Math.abs(dmxState.house.dimmer - targetDim) < 0.02);
+    });
+
+    houseColorPresetsGrid?.querySelectorAll('[data-house-color]').forEach((btn) => {
+      const id = btn.getAttribute('data-house-color');
+      const p = (activeHallDef.houseColorPresets || []).find((x) => x.id === id);
+      const match =
+        p &&
+        Math.abs(p.r - dmxState.house.r) < 0.015 &&
+        Math.abs(p.g - dmxState.house.g) < 0.015 &&
+        Math.abs(p.b - dmxState.house.b) < 0.015;
+      btn.classList.toggle('active', Boolean(match));
+    });
+  }
+
+  function applySceneState({ rebuildShadows = true } = {}) {
     if (!activeHallDef || !activeHall) return;
     const hasVideo = Boolean(screenEnabled && screenVideoId && activeHallDef.hasLedScreen);
     const out = activeHall.applyState({
@@ -408,15 +875,116 @@ function init() {
       envMode: currentEnvMode,
       screenEnabled: Boolean(screenEnabled && activeHallDef.hasLedScreen),
       screenHasVideo: hasVideo,
+      dmxState,
     });
     if (out) {
       renderer.toneMappingExposure = out.exposure;
       scene.environmentIntensity = out.envIntensity;
+      if (activeHallDef.hasHdri) {
+        activeHdriKey = out.hdriKey || 'day';
+        activeHdriRotationY = out.hdriRotationY ?? 0;
+        activeBackgroundIntensity = out.backgroundIntensity ?? 1.0;
+      }
+      applyEnvironmentForCurrentHall();
+    }
+    if (
+      dmxState.activeChase &&
+      activeHall.applyChase &&
+      (currentLightMode === 'stage' || currentLightMode === 'both')
+    ) {
+      const timeSec = dmxState.chaseFrozen
+        ? dmxState.chaseFrozenSec
+        : (performance.now() - dmxState.chaseStartTime) / 1000;
+      activeHall.applyChase(dmxState.activeChase, timeSec, true);
     }
     ensureCss3dScreen();
     syncScreenControlsUI();
-    renderer.shadowMap.needsUpdate = true;
+    if (rebuildShadows) {
+      renderer.shadowMap.needsUpdate = true;
+    }
     requestRender(3);
+  }
+
+  function setStageScene(sceneId) {
+    const sc = (activeHallDef?.stageScenes || []).find((s) => s.id === sceneId);
+    if (!sc) return;
+    dmxState.activeScene = sc.id;
+    dmxState.activeChase = null;
+    dmxState.chaseFrozen = false;
+    dmxState.frontPars = [...sc.frontPars];
+    dmxState.backLeds = sc.backLeds.map((ch) => ({ ...ch }));
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setStageChase(chaseId, frozen = false, fixedTimeSec = null) {
+    if (!chaseId) {
+      dmxState.activeChase = null;
+      dmxState.chaseFrozen = false;
+      syncDmxUI();
+      applySceneState({ rebuildShadows: false });
+      return;
+    }
+    if (dmxState.activeChase === chaseId && !frozen && fixedTimeSec === null) {
+      dmxState.activeChase = null;
+      dmxState.chaseFrozen = false;
+      syncDmxUI();
+      applySceneState({ rebuildShadows: false });
+      return;
+    }
+    dmxState.activeScene = null;
+    dmxState.activeChase = chaseId;
+    dmxState.chaseFrozen = Boolean(frozen);
+    dmxState.chaseFrozenSec = fixedTimeSec !== null ? fixedTimeSec : 0;
+    dmxState.chaseStartTime =
+      fixedTimeSec !== null ? performance.now() - fixedTimeSec * 1000 : performance.now();
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setFrontPar(target, dimmer) {
+    const lvl = THREE.MathUtils.clamp(dimmer, 0, 1);
+    dmxState.activeScene = null;
+    dmxState.activeChase = null;
+    dmxState.chaseFrozen = false;
+    if (target === 'all') {
+      dmxState.frontPars = [lvl, lvl, lvl, lvl];
+    } else {
+      const idx = Math.max(0, Math.min(3, Number(target)));
+      dmxState.frontPars[idx] = lvl;
+    }
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setBackLed(target, patch) {
+    dmxState.activeScene = null;
+    dmxState.activeChase = null;
+    dmxState.chaseFrozen = false;
+    const applyPatch = (ch) => {
+      if (patch.dimmer !== undefined) ch.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+      if (patch.r !== undefined) ch.r = THREE.MathUtils.clamp(patch.r, 0, 1);
+      if (patch.g !== undefined) ch.g = THREE.MathUtils.clamp(patch.g, 0, 1);
+      if (patch.b !== undefined) ch.b = THREE.MathUtils.clamp(patch.b, 0, 1);
+      if (patch.w !== undefined) ch.w = THREE.MathUtils.clamp(patch.w, 0, 1);
+    };
+    if (target === 'all') {
+      dmxState.backLeds.forEach(applyPatch);
+    } else {
+      const idx = Math.max(0, Math.min(5, Number(target)));
+      applyPatch(dmxState.backLeds[idx]);
+    }
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setHouseLight(patch) {
+    if (patch.dimmer !== undefined) dmxState.house.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+    if (patch.r !== undefined) dmxState.house.r = THREE.MathUtils.clamp(patch.r, 0, 1);
+    if (patch.g !== undefined) dmxState.house.g = THREE.MathUtils.clamp(patch.g, 0, 1);
+    if (patch.b !== undefined) dmxState.house.b = THREE.MathUtils.clamp(patch.b, 0, 1);
+    syncDmxUI();
+    applySceneState({ rebuildShadows: false });
   }
 
   function updatePresetActiveButtons() {
@@ -451,6 +1019,7 @@ function init() {
     if (clearVeil) setVeilOpacity(0);
     updateAnimStatusPill();
     updatePresetActiveButtons();
+    syncViewportModeUI();
   }
 
   function applyReelFrame(now) {
@@ -497,7 +1066,6 @@ function init() {
       camera.updateProjectionMatrix();
     }
 
-    // Soft broadcast dip-to-dark veil around camera switch boundaries
     let veilOpacity = 0;
     if (reel.fadeStartTime >= 0) {
       const fadeT = (now - reel.fadeStartTime) / CUT_FADE_MS;
@@ -519,6 +1087,8 @@ function init() {
     const shots = activeHallDef?.animationShots;
     if (!shots || shots.length === 0) return;
     anim = null;
+    activeRigAction = null;
+    isRigDragging = false;
     reel.active = true;
     reel.frozen = Boolean(freeze);
     reel.shotIndex = ((shotIndex % shots.length) + shots.length) % shots.length;
@@ -537,25 +1107,37 @@ function init() {
     }
     updateAnimStatusPill();
     updatePresetActiveButtons();
+    syncViewportModeUI();
     requestRender(4);
   }
 
   function snapToPreset(presetKey) {
     if (!activeHallDef) return;
-    const preset =
-      activeHallDef.cameraPresets[presetKey] ||
-      activeHallDef.cameraPresets[activeHallDef.defaultPreset];
+    const key = activeHallDef.cameraPresets[presetKey] ? presetKey : activeHallDef.defaultPreset;
+    const preset = activeHallDef.cameraPresets[key];
     if (!preset) return;
     anim = null;
-    currentPresetKey = activeHallDef.cameraPresets[presetKey] ? presetKey : activeHallDef.defaultPreset;
+    activeRigAction = null;
+    isRigDragging = false;
+    currentPresetKey = key;
+    viewportMode = key === 'hero' ? 'orbit' : 'camera';
+
     camera.position.copy(preset.pos);
     controls.target.copy(preset.target);
     camera.fov = preset.fov ?? 33;
     camera.updateProjectionMatrix();
-    controls.update();
+
+    if (viewportMode === 'camera') {
+      syncYawPitchFromLook(camera.position, preset.target);
+      applyCameraOrientationFromRig();
+    } else {
+      controls.update();
+    }
+
     if (activeHall) activeHall.updateVisibility(camera.position);
     syncCss3dScreenVisibility();
     updatePresetActiveButtons();
+    syncViewportModeUI();
     requestRender(3);
   }
 
@@ -564,8 +1146,13 @@ function init() {
     const preset = activeHallDef.cameraPresets[presetKey];
     if (!preset) return;
     stopReel();
+    activeRigAction = null;
+    isRigDragging = false;
     currentPresetKey = presetKey;
+    viewportMode = presetKey === 'hero' ? 'orbit' : 'camera';
     updatePresetActiveButtons();
+    syncViewportModeUI();
+
     anim = {
       startTime: performance.now(),
       duration: 750,
@@ -633,7 +1220,6 @@ function init() {
       });
       presetGrid.appendChild(btn);
 
-      // Place "Анимация" directly beside "3D-модель" in identical button style
       if (index === 0 && activeHallDef.animationShots?.length) {
         const animBtn = document.createElement('button');
         animBtn.type = 'button';
@@ -644,7 +1230,11 @@ function init() {
         animBtn.addEventListener('click', () => {
           if (reel.active) {
             stopReel();
-            requestRender(2);
+            if (viewportMode === 'camera') {
+              snapToPreset(currentPresetKey);
+            } else {
+              requestRender(2);
+            }
           } else {
             startReel(0);
           }
@@ -668,6 +1258,8 @@ function init() {
   ) {
     const nextDef = getHallById(hallId);
     anim = null;
+    activeRigAction = null;
+    isRigDragging = false;
     stopReel();
     destroyCss3dScreen();
 
@@ -680,7 +1272,6 @@ function init() {
     activeHall = activeHallDef.build(scene);
     scene.add(activeHall.root);
 
-    scene.fog.density = activeHallDef.fogDensity ?? 0.02;
     controls.minDistance = activeHallDef.controls?.minDistance ?? 1.6;
     controls.maxDistance = activeHallDef.controls?.maxDistance ?? 32;
 
@@ -696,7 +1287,6 @@ function init() {
       });
     }
 
-    // Show/hide hall-specific global sections cleanly
     if (sectionWindows) {
       sectionWindows.classList.toggle('is-hidden', !activeHallDef.hasWindows);
     }
@@ -704,7 +1294,6 @@ function init() {
       sectionLedScreen.classList.toggle('is-hidden', !activeHallDef.hasLedScreen);
     }
 
-    // Reset dynamic screen state to OFF by default on hall load
     screenEnabled = false;
     screenVideoId = null;
     screenStartSeconds = 0;
@@ -713,18 +1302,27 @@ function init() {
     if (ledUrlInput) ledUrlInput.value = '';
     setUrlStatus('');
 
+    dmxState = createDefaultDmxState(activeHallDef);
+    renderDmxControlsForHall();
+
     const chosenCam =
       camKey && activeHallDef.cameraPresets[camKey] ? camKey : activeHallDef.defaultPreset;
     currentPresetKey = chosenCam;
     currentLightMode =
-      lightKey && ['both', 'stage', 'house'].includes(lightKey) ? lightKey : 'both';
+      lightKey && ['stage', 'house', 'both'].includes(lightKey) ? lightKey : 'stage';
     currentEnvMode =
       envKey && ['day_open', 'day_blackout', 'night'].includes(envKey) ? envKey : 'day_open';
+
+    activeHdriKey = currentEnvMode === 'night' ? 'night' : 'day';
+    if (activeHallDef.hasHdri) {
+      ensureHdriLoaded('day');
+      ensureHdriLoaded('night');
+    }
 
     renderPresetButtons(chosenCam);
     syncLightModeButtons();
     syncEnvModeButtons();
-    applySceneState();
+    applySceneState({ rebuildShadows: true });
     snapToPreset(chosenCam);
 
     if (updateUrl) {
@@ -751,9 +1349,18 @@ function init() {
   window.__LIST_HALLS__ = () =>
     HALLS.map((h) => ({ id: h.id, name: h.name, shortName: h.shortName }));
   window.__SWITCH_HALL__ = (id, opts = {}) => loadHall(id, { updateUrl: false, ...opts });
+  window.__SELECT_PRESET__ = (key, instant = true) => {
+    stopReel();
+    if (instant) {
+      snapToPreset(key);
+    } else {
+      flyToPreset(key);
+    }
+  };
   window.__SET_CAMERA__ = (pos, target, fov = 35) => {
     stopReel();
     anim = null;
+    viewportMode = 'orbit';
     camera.position.set(pos[0], pos[1], pos[2]);
     controls.target.set(target[0], target[1], target[2]);
     camera.fov = fov;
@@ -761,20 +1368,27 @@ function init() {
     controls.update();
     if (activeHall) activeHall.updateVisibility(camera.position);
     syncCss3dScreenVisibility();
+    syncViewportModeUI();
     requestRender(3);
   };
   window.__SET_LIGHT_MODE__ = (mode) => {
-    if (!['both', 'stage', 'house'].includes(mode)) return;
+    if (!['stage', 'house', 'both'].includes(mode)) return;
     currentLightMode = mode;
     syncLightModeButtons();
-    applySceneState();
+    applySceneState({ rebuildShadows: true });
   };
   window.__SET_ENV_MODE__ = (mode) => {
     if (!['day_open', 'day_blackout', 'night'].includes(mode)) return;
     currentEnvMode = mode;
     syncEnvModeButtons();
-    applySceneState();
+    applySceneState({ rebuildShadows: true });
   };
+  window.__SET_STAGE_SCENE__ = (sceneId) => setStageScene(sceneId);
+  window.__SET_STAGE_CHASE__ = (chaseId, frozen = false, timeSec = 0.8) =>
+    setStageChase(chaseId, frozen, timeSec);
+  window.__SET_FRONT_PAR__ = (target, dimmer) => setFrontPar(target, dimmer);
+  window.__SET_BACK_LED__ = (target, patch) => setBackLed(target, patch);
+  window.__SET_HOUSE_LIGHT__ = (patch) => setHouseLight(patch);
   window.__SET_SCREEN__ = (enabled, urlOrId = '') => {
     screenEnabled = Boolean(enabled);
     if (!screenEnabled) {
@@ -792,7 +1406,7 @@ function init() {
         setUrlStatus('Некорректная ссылка YouTube', 'error');
       }
     }
-    applySceneState();
+    applySceneState({ rebuildShadows: true });
   };
   window.__SET_ANIMATION__ = (active, shotIndex = 0, progress = 0.5, freeze = false) => {
     if (!active) {
@@ -801,6 +1415,25 @@ function init() {
       return;
     }
     startReel(shotIndex, progress, freeze);
+  };
+  window.__RIG_STEP__ = (action, dt = 0.35) => performRigAction(action, dt);
+  window.__GET_RIG_STATE__ = () => ({
+    viewportMode,
+    preset: currentPresetKey,
+    pos: camera.position.toArray(),
+    target: controls.target.toArray(),
+    fov: camera.fov,
+    yaw: camYaw,
+    pitch: camPitch,
+    maskVisible: aspectMaskOverlay ? !aspectMaskOverlay.classList.contains('is-hidden') : false,
+    dockVisible: cameraRigDock ? !cameraRigDock.classList.contains('is-hidden') : false,
+    hdriLoaded: Boolean(hdriCache[activeHdriKey]),
+    hdriKey: activeHdriKey,
+    backgroundSet: Boolean(scene.background),
+  });
+  window.__WAIT_HDRI__ = () => {
+    if (!activeHallDef?.hasHdri) return Promise.resolve(true);
+    return ensureHdriLoaded(activeHdriKey).then((t) => Boolean(t));
   };
   window.__GET_CAM_POS__ = () => camera.position.toArray();
 
@@ -849,8 +1482,9 @@ function init() {
     }
   });
 
-  // OrbitControls & pointer listeners
+  // OrbitControls listeners (active only in 'orbit' mode)
   controls.addEventListener('start', () => {
+    if (viewportMode !== 'orbit') return;
     anim = null;
     stopReel();
     isPointerInteracting = true;
@@ -863,18 +1497,119 @@ function init() {
   });
 
   controls.addEventListener('change', () => {
-    requestRender(2);
+    if (viewportMode === 'orbit') requestRender(2);
+  });
+
+  // Broadcast camera pan/tilt drag & optical zoom wheel listeners
+  canvas.addEventListener('pointerdown', (e) => {
+    if (viewportMode !== 'camera' || reel.active || e.button !== 0) return;
+    anim = null;
+    isRigDragging = true;
+    rigDragLastX = e.clientX;
+    rigDragLastY = e.clientY;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without pointer capture
+    }
   });
 
   canvas.addEventListener(
     'pointermove',
-    () => {
+    (e) => {
+      if (viewportMode === 'camera' && isRigDragging && !reel.active) {
+        const dx = e.clientX - rigDragLastX;
+        const dy = e.clientY - rigDragLastY;
+        rigDragLastX = e.clientX;
+        rigDragLastY = e.clientY;
+        const scale = (camera.fov / 45) * 0.0032;
+        camYaw += dx * scale;
+        camPitch = THREE.MathUtils.clamp(camPitch + dy * scale, -1.25, 1.25);
+        applyCameraOrientationFromRig();
+        syncCss3dScreenVisibility();
+        requestRender(2);
+        return;
+      }
       if (isPointerInteracting) requestRender(1);
     },
     { passive: true }
   );
 
-  canvas.addEventListener('wheel', () => requestRender(1), { passive: true });
+  function endRigDrag(e) {
+    if (!isRigDragging) return;
+    isRigDragging = false;
+    if (e && e.pointerId !== undefined) {
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', endRigDrag);
+  canvas.addEventListener('pointercancel', endRigDrag);
+
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (viewportMode === 'camera' && !reel.active) {
+        e.preventDefault();
+        anim = null;
+        camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * 0.03, 14, 75);
+        camera.updateProjectionMatrix();
+        syncRigFovUI();
+        requestRender(2);
+        return;
+      }
+      requestRender(1);
+    },
+    { passive: false }
+  );
+
+  // Camera rig dock buttons & optical zoom slider
+  rigActionBtns.forEach((btn) => {
+    const action = btn.getAttribute('data-rig-action');
+    if (!action) return;
+
+    const startHold = (e) => {
+      e.preventDefault();
+      anim = null;
+      activeRigAction = action;
+      lastRigTickTime = performance.now();
+      btn.classList.add('is-pressed');
+      performRigAction(action, 0.12);
+      requestRender(2);
+    };
+    const stopHold = () => {
+      if (activeRigAction === action) activeRigAction = null;
+      btn.classList.remove('is-pressed');
+    };
+
+    btn.addEventListener('pointerdown', startHold);
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointerleave', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+  });
+
+  if (rigFovSlider) {
+    rigFovSlider.addEventListener('input', () => {
+      if (viewportMode !== 'camera' || reel.active) return;
+      anim = null;
+      const raw = parseFloat(rigFovSlider.value);
+      const nextFov = Number.isFinite(raw) ? RIG_MIN_FOV + RIG_MAX_FOV - raw : 45;
+      camera.fov = THREE.MathUtils.clamp(nextFov, RIG_MIN_FOV, RIG_MAX_FOV);
+      camera.updateProjectionMatrix();
+      syncRigFovUI();
+      requestRender(2);
+    });
+  }
+
+  if (btnRigReset) {
+    btnRigReset.addEventListener('click', () => {
+      if (!activeHallDef) return;
+      flyToPreset(currentPresetKey);
+    });
+  }
 
   // Global lighting mode buttons
   lightModeBtns.forEach((btn) => {
@@ -883,7 +1618,7 @@ function init() {
       if (!mode) return;
       currentLightMode = mode;
       syncLightModeButtons();
-      applySceneState();
+      applySceneState({ rebuildShadows: true });
     });
   });
 
@@ -894,9 +1629,52 @@ function init() {
       if (!mode) return;
       currentEnvMode = mode;
       syncEnvModeButtons();
-      applySceneState();
+      applySceneState({ rebuildShadows: true });
     });
   });
+
+  // DMX tab & slider listeners
+  dmxTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-dmx-tab');
+      if (tab) setDmxTab(tab);
+    });
+  });
+
+  if (sliderFrontDim) {
+    sliderFrontDim.addEventListener('input', () => {
+      setFrontPar(dmxState.frontTarget, Number(sliderFrontDim.value) / 100);
+    });
+  }
+
+  const bindBackSlider = (el, key, scale) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      setBackLed(dmxState.backTarget, { [key]: Number(el.value) / scale });
+    });
+  };
+  bindBackSlider(sliderBackDim, 'dimmer', 100);
+  bindBackSlider(sliderBackR, 'r', 255);
+  bindBackSlider(sliderBackG, 'g', 255);
+  bindBackSlider(sliderBackB, 'b', 255);
+  bindBackSlider(sliderBackW, 'w', 255);
+
+  houseDimPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setHouseLight({ dimmer: parseFloat(btn.getAttribute('data-house-dim') || '0.85') });
+    });
+  });
+
+  const bindHouseSlider = (el, key, scale) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      setHouseLight({ [key]: Number(el.value) / scale });
+    });
+  };
+  bindHouseSlider(sliderHouseDim, 'dimmer', 100);
+  bindHouseSlider(sliderHouseR, 'r', 255);
+  bindHouseSlider(sliderHouseG, 'g', 255);
+  bindHouseSlider(sliderHouseB, 'b', 255);
 
   // LED screen power & YouTube URL controls
   screenPowerBtns.forEach((btn) => {
@@ -907,7 +1685,7 @@ function init() {
       if (!screenEnabled) {
         setUrlStatus('');
       }
-      applySceneState();
+      applySceneState({ rebuildShadows: true });
     });
   });
 
@@ -924,7 +1702,7 @@ function init() {
       screenVideoId = parsed.videoId;
       screenStartSeconds = parsed.startSeconds;
       setUrlStatus(`Воспроизводится: ${parsed.videoId}`, 'ok');
-      applySceneState();
+      applySceneState({ rebuildShadows: true });
     });
   }
 
@@ -946,7 +1724,7 @@ function init() {
     });
   }
 
-  // Reset button
+  // Header Reset button
   if (btnReset) {
     btnReset.addEventListener('click', () => {
       if (!activeHallDef) return;
@@ -995,6 +1773,12 @@ function init() {
     }
     lastRenderTime = now;
 
+    if (activeRigAction && viewportMode === 'camera' && !reel.active) {
+      const dtSec = Math.min(0.08, Math.max(0.008, (now - lastRigTickTime) / 1000));
+      lastRigTickTime = now;
+      performRigAction(activeRigAction, dtSec);
+    }
+
     if (reel.active) {
       if (!reel.frozen) applyReelFrame(now);
     } else if (anim) {
@@ -1006,20 +1790,36 @@ function init() {
       if (Math.abs(nextFov - camera.fov) > 1e-4) {
         camera.fov = nextFov;
         camera.updateProjectionMatrix();
+        syncRigFovUI();
+      }
+      if (viewportMode === 'camera') {
+        syncYawPitchFromLook(camera.position, controls.target);
+        applyCameraOrientationFromRig();
       }
       if (progress >= 1) {
         anim = null;
       }
     }
 
+    const chaseActive = isChaseAnimating();
+    if (chaseActive) {
+      activeHall.applyChase(
+        dmxState.activeChase,
+        (now - dmxState.chaseStartTime) / 1000,
+        true
+      );
+    }
+
     prevCamPos.copy(camera.position);
     prevTarget.copy(controls.target);
 
-    if (!reel.active) {
-      controls.update();
-    } else {
+    if (reel.active) {
       camera.lookAt(controls.target);
       camera.updateMatrixWorld();
+    } else if (viewportMode === 'camera') {
+      if (!anim) applyCameraOrientationFromRig();
+    } else {
+      controls.update();
     }
 
     if (activeHall) {
@@ -1050,6 +1850,7 @@ function init() {
 
     const moved =
       !reel.active &&
+      viewportMode === 'orbit' &&
       (prevCamPos.distanceToSquared(camera.position) > 1e-7 ||
         prevTarget.distanceToSquared(controls.target) > 1e-7);
 
@@ -1057,7 +1858,14 @@ function init() {
       pendingRenderFrames -= 1;
     }
 
-    if ((reel.active && !reel.frozen) || anim || moved || pendingRenderFrames > 0) {
+    if (
+      (reel.active && !reel.frozen) ||
+      anim ||
+      activeRigAction ||
+      chaseActive ||
+      moved ||
+      pendingRenderFrames > 0
+    ) {
       rafId = requestAnimationFrame(tick);
     }
   }

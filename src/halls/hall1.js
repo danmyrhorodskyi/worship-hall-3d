@@ -1833,7 +1833,19 @@ export const hall1Definition = {
   iconType: 'chamber',
   hasWindows: false,
   hasLedScreen: false,
+  hasHdri: false,
+  hasDmxConsole: false,
   fogDensity: 0.022,
+  cameraBounds: {
+    xMin: -5.0,
+    xMax: 5.0,
+    zMin: -2.9,
+    zMax: 2.9,
+    yMin: 0.65,
+    yMaxAud: 3.35,
+    yMaxBs: 3.35,
+    prosceniumX: -5.4,
+  },
   controls: {
     minDistance: 1.6,
     maxDistance: 28,
@@ -1931,7 +1943,7 @@ export const hall1Definition = {
       root,
       lights,
       materials,
-      applyState({ lightMode = 'both' }) {
+      applyState({ lightMode = 'stage' }) {
         const stageOn = lightMode === 'both' || lightMode === 'stage';
         const houseOn = lightMode === 'both' || lightMode === 'house';
 
