@@ -1831,6 +1831,8 @@ export const hall1Definition = {
   meta: '10.8×6.5×3.6 м · сцена, ферма, скамьи',
   badge: '01',
   iconType: 'chamber',
+  hasWindows: false,
+  hasLedScreen: false,
   fogDensity: 0.022,
   controls: {
     minDistance: 1.6,
@@ -1838,90 +1840,88 @@ export const hall1Definition = {
   },
   defaultPreset: 'hero',
   cameraPresets: {
-    // Matches the exact 3/4 architectural studio cutaway angle of the reference photo
     hero: {
-      label: 'Как на фото',
-      pos: new THREE.Vector3(12.2, 3.05, 11.9),
-      target: new THREE.Vector3(-0.2, 1.38, -0.25),
+      label: '3D-модель',
+      pos: new THREE.Vector3(12.2, 2.55, 11.9),
+      target: new THREE.Vector3(-0.2, 1.32, -0.25),
       fov: 33,
     },
-    // Rear general broadcast camera capturing the full stage + overhead truss with minimal margin
-    wide_rear: {
-      label: 'Камера сзади',
+    cam1: {
+      label: 'Камера 1',
       pos: new THREE.Vector3(4.85, 1.86, 0.0),
       target: new THREE.Vector3(-3.4, 1.82, 0.0),
       fov: 38,
     },
-    // Right-wall camera a few meters from the stage edge into the hall at stage performer eye level (~2.0m)
-    right_wall: {
-      label: 'Правая стена',
+    cam2: {
+      label: 'Камера 2',
       pos: new THREE.Vector3(2.45, 1.98, -2.94),
       target: new THREE.Vector3(-3.65, 1.78, 0.12),
       fov: 45,
     },
-    stage: {
-      label: 'Сцена',
+    cam3: {
+      label: 'Камера 3',
       pos: new THREE.Vector3(2.8, 1.88, 2.55),
       target: new THREE.Vector3(-4.1, 1.65, 0.0),
       fov: 35,
     },
-    truss: {
-      label: 'Ферма и свет',
-      pos: new THREE.Vector3(2.65, 2.88, 1.55),
-      target: new THREE.Vector3(-1.15, 3.08, 0.0),
-      fov: 38,
-    },
-    top: {
-      label: 'Вид сверху',
-      pos: new THREE.Vector3(1.5, 13.0, 5.4),
-      target: new THREE.Vector3(-0.3, 0.5, 0.0),
-      fov: 33,
-    },
-    // Clean longitudinal architectural side cutaway of the entire hall from the open +Z side
-    side_cutaway: {
-      label: 'Разрез сбоку',
-      fullWidth: true,
-      pos: new THREE.Vector3(0.0, 1.82, 18.0),
-      target: new THREE.Vector3(0.0, 1.66, 0.0),
-      fov: 28,
+    cam4: {
+      label: 'Камера 4',
+      pos: new THREE.Vector3(-0.65, 3.02, 0.0),
+      target: new THREE.Vector3(-4.3, 1.45, 0.0),
+      fov: 50,
     },
   },
-  moods: {
-    studio: {
-      exposure: 1.08,
-      envIntensity: 0.34,
-      hemi: 0.44,
-      studioKey: 1.38,
-      studioRim: 0.38,
-      softboxMult: 1.0,
-      ceilingMult: 1.0,
-      crossMult: 1.0,
+  animationShots: [
+    {
+      id: 'crane_left',
+      label: 'Кран слева',
+      duration: 7.0,
+      type: 'crane',
+      fromPos: [2.4, 1.3, 2.55],
+      toPos: [0.8, 2.75, 2.05],
+      arcOffset: [0.25, 0.25, 0.2],
+      fromTarget: [-3.6, 1.55, -0.25],
+      toTarget: [-4.05, 1.55, 0.1],
+      fromFov: 40,
+      toFov: 38,
     },
-    worship: {
-      exposure: 0.98,
-      envIntensity: 0.18,
-      hemi: 0.2,
-      studioKey: 0.58,
-      studioRim: 0.24,
-      softboxMult: 1.45,
-      ceilingMult: 0.28,
-      crossMult: 1.8,
+    {
+      id: 'truss_front',
+      label: 'Ферма',
+      duration: 4.5,
+      type: 'static',
+      fromPos: [-0.65, 3.02, 0.0],
+      toPos: [-0.65, 3.02, 0.0],
+      fromTarget: [-4.3, 1.45, 0.0],
+      toTarget: [-4.3, 1.45, 0.0],
+      fromFov: 50,
+      toFov: 50,
     },
-    inspect: {
-      exposure: 1.28,
-      envIntensity: 0.62,
-      hemi: 0.82,
-      studioKey: 1.95,
-      studioRim: 0.72,
-      softboxMult: 1.15,
-      ceilingMult: 1.35,
-      crossMult: 1.1,
+    {
+      id: 'dolly_rear',
+      label: 'Тележка сзади',
+      duration: 7.0,
+      type: 'dolly',
+      fromPos: [4.85, 1.86, -1.75],
+      toPos: [4.85, 1.86, 1.75],
+      fromTarget: [-3.5, 1.65, 0.25],
+      toTarget: [-3.5, 1.65, -0.25],
+      fromFov: 40,
+      toFov: 40,
     },
-  },
-  toggles: [
-    { key: 'ceiling', label: 'Потолочные LED-лампы', defaultValue: false },
-    { key: 'softboxes', label: 'Софтбоксы сцены', defaultValue: true },
-    { key: 'crossGlow', label: 'Подсветка креста', defaultValue: true },
+    {
+      id: 'crane_right',
+      label: 'Кран справа (дальний)',
+      duration: 7.5,
+      type: 'crane',
+      fromPos: [4.1, 1.25, -2.75],
+      toPos: [2.25, 2.85, -1.75],
+      arcOffset: [0.3, 0.25, -0.25],
+      fromTarget: [-3.6, 1.5, 0.25],
+      toTarget: [-4.05, 1.55, -0.15],
+      fromFov: 43,
+      toFov: 39,
+    },
   ],
   build(scene) {
     const built = buildWorshipHallScene(scene);
@@ -1931,35 +1931,63 @@ export const hall1Definition = {
       root,
       lights,
       materials,
-      applyLighting(moodCfg, toggleState) {
-        const ceilingEnabled = Boolean(toggleState.ceiling);
-        const softboxesEnabled = Boolean(toggleState.softboxes);
-        const crossGlowEnabled = Boolean(toggleState.crossGlow);
+      applyState({ lightMode = 'both' }) {
+        const stageOn = lightMode === 'both' || lightMode === 'stage';
+        const houseOn = lightMode === 'both' || lightMode === 'house';
 
-        lights.hemiLight.intensity = moodCfg.hemi;
-        lights.studioKey.intensity = moodCfg.studioKey;
-        lights.studioRim.intensity = moodCfg.studioRim;
+        let exposure = 1.08;
+        let envIntensity = 0.34;
+        let hemi = 0.44;
+        let studioKey = 1.38;
+        let studioRim = 0.38;
+        let softboxMult = 1.0;
+        let ceilingMult = 1.0;
+        let crossMult = 1.0;
+
+        if (lightMode === 'stage') {
+          exposure = 0.98;
+          envIntensity = 0.18;
+          hemi = 0.18;
+          studioKey = 0.52;
+          studioRim = 0.24;
+          softboxMult = 1.45;
+          ceilingMult = 0;
+          crossMult = 1.8;
+        } else if (lightMode === 'house') {
+          exposure = 1.14;
+          envIntensity = 0.45;
+          hemi = 0.62;
+          studioKey = 1.45;
+          studioRim = 0.44;
+          softboxMult = 0;
+          ceilingMult = 1.35;
+          crossMult = 0;
+        }
+
+        lights.hemiLight.intensity = hemi;
+        lights.studioKey.intensity = studioKey;
+        lights.studioRim.intensity = studioRim;
 
         lights.softboxLights.forEach((spot) => {
           const base = spot.userData.baseIntensity || 44;
-          spot.visible = softboxesEnabled;
-          spot.intensity = softboxesEnabled ? base * moodCfg.softboxMult : 0;
+          spot.visible = stageOn;
+          spot.intensity = stageOn ? base * softboxMult : 0;
         });
-        materials.softboxDiffuser.emissiveIntensity = softboxesEnabled
-          ? 2.2 * moodCfg.softboxMult
-          : 0.04;
+        materials.softboxDiffuser.emissiveIntensity = stageOn ? 2.2 * softboxMult : 0.04;
 
         lights.ceilingLights.forEach((pt) => {
-          pt.visible = ceilingEnabled;
-          pt.intensity = ceilingEnabled ? pt.userData.baseIntensity * moodCfg.ceilingMult : 0;
+          pt.visible = houseOn;
+          pt.intensity = houseOn ? pt.userData.baseIntensity * ceilingMult : 0;
         });
-        materials.ledTube.emissiveIntensity = ceilingEnabled
-          ? 3.4 * Math.max(0.45, moodCfg.ceilingMult)
+        materials.ledTube.emissiveIntensity = houseOn
+          ? 3.4 * Math.max(0.45, ceilingMult)
           : 0.06;
 
-        lights.crossLight.visible = crossGlowEnabled;
-        lights.crossLight.intensity = crossGlowEnabled ? 2.8 * moodCfg.crossMult : 0;
-        materials.crossGlow.emissiveIntensity = crossGlowEnabled ? 0.9 * moodCfg.crossMult : 0.0;
+        lights.crossLight.visible = stageOn;
+        lights.crossLight.intensity = stageOn ? 2.8 * crossMult : 0;
+        materials.crossGlow.emissiveIntensity = stageOn ? 0.9 * crossMult : 0.0;
+
+        return { exposure, envIntensity };
       },
       updateVisibility(camPos) {
         if (leftWallGroup) {

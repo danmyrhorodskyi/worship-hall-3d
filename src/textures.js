@@ -1384,5 +1384,202 @@ export function createWalnutPanelTexture() {
   return configureTexture(canvas, 2, 1, true);
 }
 
+/**
+ * Vertical night-sky gradient visible through hall windows in night mode
+ */
+export function createNightSkyWindowTexture() {
+  const w = 256;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(91247);
 
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, '#0a1326');
+  grad.addColorStop(0.58, '#13213b');
+  grad.addColorStop(0.84, '#1a2b48');
+  grad.addColorStop(1.0, '#253048');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
 
+  // Subtle soft horizon haze glow
+  const haze = ctx.createRadialGradient(w * 0.5, h * 0.94, 8, w * 0.5, h * 0.94, w * 0.72);
+  haze.addColorStop(0, 'rgba(130, 148, 184, 0.20)');
+  haze.addColorStop(1, 'rgba(10, 19, 38, 0.0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 0, w, h);
+
+  // Very subtle distant pinpoint stars in upper half
+  for (let i = 0; i < 42; i++) {
+    const sx = rand() * w;
+    const sy = rand() * h * 0.58;
+    const sr = 0.5 + rand() * 1.1;
+    const alpha = 0.22 + rand() * 0.45;
+    ctx.fillStyle = `rgba(220, 232, 255, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return configureTexture(canvas, 1, 1, true);
+}
+
+/**
+ * Architectural charcoal-slate blackout roller blind fabric with tight horizontal micro-ribs
+ */
+export function createBlackoutBlindTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(92319);
+
+  ctx.fillStyle = '#2d3138';
+  ctx.fillRect(0, 0, size, size);
+
+  // Horizontal micro-woven roller fabric ribs
+  for (let y = 0; y < size; y += 2) {
+    const shade = (rand() - 0.5) * 6;
+    const light = y % 4 === 0 ? 5 : -4;
+    const baseR = Math.round(45 + light + shade);
+    const baseG = Math.round(49 + light + shade);
+    const baseB = Math.round(56 + light + shade);
+    ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+    ctx.fillRect(0, y, size, 1.5);
+  }
+
+  // Faint vertical warp threads for matte textile depth
+  for (let x = 0; x < size; x += 6) {
+    const alpha = 0.04 + rand() * 0.05;
+    ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha * 1.3})`;
+    ctx.fillRect(x, 0, 1, size);
+  }
+
+  return configureTexture(canvas, 2, 4, true);
+}
+
+/**
+ * Subtle foyer/corridor architectural backdrop behind tall glass double doors
+ */
+export function createGlassVestibuleTexture() {
+  const w = 256;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Neutral corridor depth gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, '#7c828a');
+  bg.addColorStop(0.28, '#a4a7aa');
+  bg.addColorStop(0.68, '#b4b1aa');
+  bg.addColorStop(0.72, '#867e74');
+  bg.addColorStop(1.0, '#625b52');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Faint recessed hallway ceiling soffit & side wall perspective lines
+  ctx.strokeStyle = 'rgba(55, 58, 64, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.14);
+  ctx.lineTo(w * 0.22, h * 0.25);
+  ctx.lineTo(w * 0.78, h * 0.25);
+  ctx.lineTo(w, h * 0.14);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(w * 0.22, h * 0.25);
+  ctx.lineTo(w * 0.22, h * 0.69);
+  ctx.moveTo(w * 0.78, h * 0.25);
+  ctx.lineTo(w * 0.78, h * 0.69);
+  ctx.stroke();
+
+  // Soft distant corridor ceiling light wash
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.24, 6, w * 0.5, h * 0.28, w * 0.44);
+  glow.addColorStop(0, 'rgba(255, 248, 232, 0.36)');
+  glow.addColorStop(1, 'rgba(255, 248, 232, 0.0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h * 0.72);
+
+  // Subtle diagonal glass reflection streak
+  ctx.save();
+  const streak = ctx.createLinearGradient(0, h * 0.15, w * 0.9, h * 0.65);
+  streak.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+  streak.addColorStop(0.45, 'rgba(255,255,255,0.14)');
+  streak.addColorStop(0.55, 'rgba(255,255,255,0.06)');
+  streak.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = streak;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+
+  return configureTexture(canvas, 1, 1, true);
+}
+
+/**
+ * 16:9 dark LED video wall standby screen displayed when powered ON without a YouTube URL
+ */
+export function createLedStandbyTexture() {
+  const w = 1024;
+  const h = 576;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Deep matte-charcoal LED cabinet base
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, w * 0.62);
+  grad.addColorStop(0, '#181e28');
+  grad.addColorStop(1, '#0f1319');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle modular 8 x 5 LED cabinet seam grid
+  const cols = 8;
+  const rows = 5;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+  ctx.lineWidth = 1.5;
+  for (let c = 1; c < cols; c++) {
+    const x = (c * w) / cols;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let r = 1; r < rows; r++) {
+    const y = (r * h) / rows;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  // Minimalist centered icon + standby label
+  ctx.strokeStyle = 'rgba(214, 152, 92, 0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(w / 2 - 42, h / 2 - 76, 84, 52);
+
+  ctx.fillStyle = 'rgba(232, 186, 138, 0.85)';
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 10, h / 2 - 61);
+  ctx.lineTo(w / 2 + 15, h / 2 - 50);
+  ctx.lineTo(w / 2 - 10, h / 2 - 39);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(235, 232, 226, 0.88)';
+  ctx.font = '600 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LED 16:9 · Вставьте ссылку YouTube', w / 2, h / 2 + 18);
+
+  ctx.fillStyle = 'rgba(167, 161, 150, 0.65)';
+  ctx.font = '400 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
+  ctx.fillText('Управление в панели справа', w / 2, h / 2 + 54);
+
+  return configureTexture(canvas, 1, 1, true);
+}
