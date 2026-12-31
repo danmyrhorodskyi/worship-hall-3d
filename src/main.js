@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-hall2-cameras-1-8';
+const CACHE_VER = '20261231-hall2-anim-border-progress';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -386,8 +386,6 @@ function init() {
   const btnRigReset = document.getElementById('btn-rig-reset');
   const rigActionBtns = document.querySelectorAll('[data-rig-action]');
   const hudFooter = document.getElementById('hud-footer');
-  const animStatusPill = document.getElementById('anim-status-pill');
-  const animStatusText = document.getElementById('anim-status-text');
   const btnReset = document.getElementById('btn-reset');
   const btnTogglePanel = document.getElementById('btn-toggle-panel');
   const controlPanel = document.getElementById('control-panel');
@@ -396,7 +394,7 @@ function init() {
   let activeHallDef = null;
   let activeHall = null;
   let currentPresetKey = 'hero';
-  let viewportMode = 'orbit'; // 'orbit' on 3D-модель / Разрез, 'camera' on Камера 1..N
+  let viewportMode = 'orbit'; // 'orbit' on Камера 1 / 2, 'camera' on Камера 3..N
   let currentEnvMode = 'day_open';
   let dmxState = createDefaultDmxState(null);
   let simpleLightState = createDefaultSimpleLightState();
@@ -410,6 +408,13 @@ function init() {
   let btnAnimation = null;
   let dotHouseAud = null;
   let dotHouseStage = null;
+  let activeAnimCameraKey = null;
+  let activeAnimBtn = null;
+  let activeAnimSvg = null;
+  let activeAnimTrackRect = null;
+  let activeAnimBarRect = null;
+  let animProgressValue = 0;
+  let animGradCounter = 0;
 
   // Broadcast camera rig state
   let camYaw = 0;
@@ -1180,16 +1185,107 @@ function init() {
     }
   }
 
-  function updateAnimStatusPill() {
-    if (!animStatusPill || !animStatusText) return;
-    const shots = activeHallDef?.animationShots || [];
-    if (!reel.active || shots.length === 0) {
-      animStatusPill.classList.add('is-hidden');
+  function layoutAnimProgressRing() {
+    if (!activeAnimBtn || !activeAnimSvg || !activeAnimTrackRect || !activeAnimBarRect) return;
+    const w = activeAnimBtn.offsetWidth > 0 ? activeAnimBtn.offsetWidth + 2 : 124;
+    const h = activeAnimBtn.offsetHeight > 0 ? activeAnimBtn.offsetHeight + 2 : 30;
+    const rw = Math.max(4, w - 2.5);
+    const rh = Math.max(4, h - 2.5);
+    activeAnimSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    [activeAnimTrackRect, activeAnimBarRect].forEach((r) => {
+      r.setAttribute('x', '1.25');
+      r.setAttribute('y', '1.25');
+      r.setAttribute('width', String(rw));
+      r.setAttribute('height', String(rh));
+      r.setAttribute('rx', '8.5');
+      r.setAttribute('ry', '8.5');
+    });
+  }
+
+  function clearAnimCameraProgress() {
+    if (activeAnimBtn) {
+      activeAnimBtn.classList.remove('is-anim-live');
+      delete activeAnimBtn.dataset.animProgress;
+      activeAnimBtn.removeAttribute('title');
+    }
+    if (activeAnimSvg) {
+      activeAnimSvg.remove();
+    }
+    activeAnimCameraKey = null;
+    activeAnimBtn = null;
+    activeAnimSvg = null;
+    activeAnimTrackRect = null;
+    activeAnimBarRect = null;
+    animProgressValue = 0;
+  }
+
+  function syncAnimCameraProgress(cameraKey, progress01, label = '') {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(progress01) ? progress01 : 0));
+
+    if (!cameraKey || !presetGrid) {
+      clearAnimCameraProgress();
       return;
     }
-    const shot = shots[reel.shotIndex % shots.length];
-    animStatusText.textContent = `${shot.label} (${(reel.shotIndex % shots.length) + 1}/${shots.length})`;
-    animStatusPill.classList.remove('is-hidden');
+
+    if (cameraKey !== activeAnimCameraKey) {
+      clearAnimCameraProgress();
+      const targetBtn = presetGrid.querySelector(`[data-camera="${cameraKey}"]`);
+      if (!targetBtn) return;
+
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('class', 'chip-progress-ring');
+      svg.setAttribute('aria-hidden', 'true');
+
+      const gradId = `anim-grad-${++animGradCounter}`;
+      const defs = document.createElementNS(svgNS, 'defs');
+      const grad = document.createElementNS(svgNS, 'linearGradient');
+      grad.setAttribute('id', gradId);
+      grad.setAttribute('x1', '0%');
+      grad.setAttribute('y1', '0%');
+      grad.setAttribute('x2', '100%');
+      grad.setAttribute('y2', '100%');
+      [
+        ['0%', '#ff4d42'],
+        ['55%', '#ff9944'],
+        ['100%', '#ffd166'],
+      ].forEach(([offset, color]) => {
+        const stop = document.createElementNS(svgNS, 'stop');
+        stop.setAttribute('offset', offset);
+        stop.setAttribute('stop-color', color);
+        grad.appendChild(stop);
+      });
+      defs.appendChild(grad);
+      svg.appendChild(defs);
+
+      const trackRect = document.createElementNS(svgNS, 'rect');
+      trackRect.setAttribute('class', 'chip-progress-track');
+      svg.appendChild(trackRect);
+
+      const barRect = document.createElementNS(svgNS, 'rect');
+      barRect.setAttribute('class', 'chip-progress-bar');
+      barRect.setAttribute('pathLength', '100');
+      barRect.setAttribute('stroke-dasharray', '100');
+      barRect.setAttribute('stroke', `url(#${gradId})`);
+      svg.appendChild(barRect);
+
+      targetBtn.classList.add('is-anim-live');
+      if (label) targetBtn.setAttribute('title', label);
+      targetBtn.appendChild(svg);
+
+      activeAnimCameraKey = cameraKey;
+      activeAnimBtn = targetBtn;
+      activeAnimSvg = svg;
+      activeAnimTrackRect = trackRect;
+      activeAnimBarRect = barRect;
+      layoutAnimProgressRing();
+    }
+
+    animProgressValue = clamped;
+    if (activeAnimBarRect && activeAnimBtn) {
+      activeAnimBarRect.style.strokeDashoffset = (100 - clamped * 100).toFixed(2);
+      activeAnimBtn.dataset.animProgress = clamped.toFixed(3);
+    }
   }
 
   function stopReel({ clearVeil = true } = {}) {
@@ -1198,7 +1294,7 @@ function init() {
     reel.frozen = false;
     reel.fadeStartTime = -1;
     if (clearVeil) setVeilOpacity(0);
-    updateAnimStatusPill();
+    clearAnimCameraProgress();
     updatePresetActiveButtons();
     syncViewportModeUI();
   }
@@ -1220,12 +1316,13 @@ function init() {
       reel.fadeStartTime = now;
       shot = shots[reel.shotIndex];
       elapsed = 0;
-      updateAnimStatusPill();
     }
 
     const activeDurMs = Math.max(1000, (shot.duration || 6) * 1000);
     const rawT = Math.min(1, Math.max(0, elapsed / activeDurMs));
     const k = shot.type === 'static' ? 0 : easeInOutSine(rawT);
+
+    syncAnimCameraProgress(shot.cameraKey, rawT, shot.label);
 
     tmpV1.set(shot.fromPos[0], shot.fromPos[1], shot.fromPos[2]);
     tmpV2.set(shot.toPos[0], shot.toPos[1], shot.toPos[2]);
@@ -1286,7 +1383,6 @@ function init() {
       reel.fadeStartTime = now;
       applyReelFrame(now);
     }
-    updateAnimStatusPill();
     updatePresetActiveButtons();
     syncViewportModeUI();
     requestRender(4);
@@ -1386,6 +1482,7 @@ function init() {
 
   function renderPresetButtons(activeKey) {
     if (!presetGrid || !activeHallDef) return;
+    clearAnimCameraProgress();
     presetGrid.innerHTML = '';
     btnAnimation = null;
 
@@ -1434,6 +1531,7 @@ function init() {
     activeRigAction = null;
     isRigDragging = false;
     stopReel();
+    clearAnimCameraProgress();
     destroyCss3dScreen();
 
     if (activeHall) {
@@ -1636,6 +1734,9 @@ function init() {
     hdriLoaded: Boolean(hdriCache[activeHdriKey]),
     hdriKey: activeHdriKey,
     backgroundSet: Boolean(scene.background),
+    animActive: reel.active,
+    animCameraKey: activeAnimCameraKey,
+    animProgress: animProgressValue,
   });
   window.__WAIT_HDRI__ = () => {
     if (!activeHallDef?.hasHdri) return Promise.resolve(true);
@@ -1976,6 +2077,9 @@ function init() {
     renderer.setSize(w, h);
     if (css3dRenderer) {
       css3dRenderer.setSize(w, h);
+    }
+    if (reel.active && activeAnimBtn) {
+      layoutAnimProgressRing();
     }
     requestRender(2);
   }

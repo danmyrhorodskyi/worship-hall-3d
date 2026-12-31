@@ -1886,6 +1886,7 @@ export const hall1Definition = {
   animationShots: [
     {
       id: 'crane_left',
+      cameraKey: 'cam3',
       label: 'Кран слева',
       duration: 7.0,
       type: 'crane',
@@ -1899,6 +1900,7 @@ export const hall1Definition = {
     },
     {
       id: 'truss_front',
+      cameraKey: 'cam4',
       label: 'Ферма',
       duration: 4.5,
       type: 'static',
@@ -1911,6 +1913,7 @@ export const hall1Definition = {
     },
     {
       id: 'dolly_rear',
+      cameraKey: 'cam1',
       label: 'Тележка сзади',
       duration: 7.0,
       type: 'dolly',
@@ -1923,6 +1926,7 @@ export const hall1Definition = {
     },
     {
       id: 'crane_right',
+      cameraKey: 'cam2',
       label: 'Кран справа (дальний)',
       duration: 7.5,
       type: 'crane',
