@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import {
   createAgedCeilingTexture,
   createBirchPlywoodTextures,
+  createFreeColorBadgeTexture,
+  createFreeColorLedFaceTexture,
   createGreenTimberCeilingTexture,
+  createLedScreenTexture,
   createMintPlasterTexture,
   createRawConcreteTexture,
   createStudioFloorTexture,
@@ -74,6 +77,9 @@ function buildAuditoriumHallScene() {
   const agedCeilingTex = createAgedCeilingTexture();
   const greenTimberTex = createGreenTimberCeilingTexture();
   const floorboardsTex = createWoodFloorboardsTexture();
+  const freeColorFaceTex = createFreeColorLedFaceTexture();
+  const freeColorBadgeTex = createFreeColorBadgeTexture();
+  const ledScreenTex = createLedScreenTexture();
 
   // Stage worn timber reuses floorboards texture with slightly cooler muted repeat
   const stageWoodTex = createWoodFloorboardsTexture();
@@ -108,6 +114,12 @@ function buildAuditoriumHallScene() {
       map: agedCeilingTex,
       color: 0xebe6d6,
       roughness: 0.94,
+      metalness: 0.01,
+    }),
+    archWhite: new THREE.MeshStandardMaterial({
+      map: agedCeilingTex,
+      color: 0xf6f5f1,
+      roughness: 0.9,
       metalness: 0.01,
     }),
     rawConcrete: new THREE.MeshStandardMaterial({
@@ -174,6 +186,42 @@ function buildAuditoriumHallScene() {
       roughness: 0.46,
       metalness: 0.72,
     }),
+    aluminum: new THREE.MeshStandardMaterial({
+      color: 0xd0d4d8,
+      roughness: 0.28,
+      metalness: 0.88,
+    }),
+    par64Lens: new THREE.MeshStandardMaterial({
+      color: 0xfff3d8,
+      emissive: 0xffdfa8,
+      emissiveIntensity: 2.2,
+      roughness: 0.18,
+      metalness: 0.1,
+    }),
+    freeColorFace: new THREE.MeshStandardMaterial({
+      map: freeColorFaceTex,
+      emissiveMap: freeColorFaceTex,
+      color: 0xffffff,
+      emissive: 0x92c6ff,
+      emissiveIntensity: 1.35,
+      roughness: 0.24,
+      metalness: 0.25,
+    }),
+    freeColorBadge: new THREE.MeshStandardMaterial({
+      map: freeColorBadgeTex,
+      color: 0xffffff,
+      roughness: 0.45,
+      metalness: 0.05,
+    }),
+    ledScreenMat: new THREE.MeshStandardMaterial({
+      map: ledScreenTex,
+      emissiveMap: ledScreenTex,
+      color: 0x4b5868,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.95,
+      roughness: 0.78,
+      metalness: 0.02,
+    }),
     whitePlastic: new THREE.MeshStandardMaterial({
       color: 0xebeae6,
       roughness: 0.55,
@@ -201,21 +249,28 @@ function buildAuditoriumHallScene() {
   root.add(studioFloor);
 
   // 2. Stepped Birch Plinth, Cutaway Masonry Shell & Auto-Showing Interior Walls
-  const { leftWallGroup, rearWallGroup, roofGroup } = buildHall2Shell(root, materials);
+  const { leftWallGroup, rearWallGroup, roofGroup, ceilingAttachments } = buildHall2Shell(
+    root,
+    materials
+  );
 
   // 3. Unified Wooden Stage Deck, Apron & Symmetrical 6-Step Stairs
   buildHall2Stage(root, materials);
 
-  // 4. Ceiling Festoon Wires (4 x 5 bulbs)
-  const ceilingMeta = buildHall2CeilingFixtures(root, materials);
+  // 4. Ceiling-Mounted Elements (all live inside ceilingAttachments so they hide cleanly with the ceiling)
+  const ceilingMeta = buildHall2CeilingFixtures(ceilingAttachments, materials);
+  const rigMeta = buildHall2TrussesAndLights(ceilingAttachments, materials);
+
+  // 5. Floor-Standing 16:9 Modular LED Video Wall (stays visible on high top view)
+  const ledMeta = buildHall2LedScreen(root, materials);
 
   optimizeStaticMeshes(roofGroup, []);
 
   // Merge remaining static meshes (excluding dynamic visibility groups)
   optimizeStaticMeshes(root, [leftWallGroup, rearWallGroup, roofGroup]);
 
-  // 5. Studio, Daylight & Interior Lighting Rig
-  const lights = buildHall2LightingRig(root, ceilingMeta);
+  // 6. Studio, Daylight & Stage Fixture Lighting Rig
+  const lights = buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta);
 
   return {
     root,
@@ -468,9 +523,9 @@ function buildHall2Shell(root, mat) {
   const pMidX = (pX0 + pX1) / 2;
   const portalH = 3.95;
   const doorH = 2.45;
-  const revealDepth = T;
+  const revealDepth = T - 0.08;
 
-  // Mint-green side & top reveals
+  // Mint-green side & top reveals (recessed behind outer -Z shell face so zero z-fighting shows outside)
   for (const px of [pX0 + 0.015, pX1 - 0.015]) {
     const rev = new THREE.Mesh(
       new THREE.BoxGeometry(0.03, portalH, revealDepth),
@@ -487,22 +542,24 @@ function buildHall2Shell(root, mat) {
   topRev.position.set(pMidX, portalH - 0.015, -halfW - revealDepth / 2);
   shellGroup.add(topRev);
 
-  // Recessed mint-green upper panel above doors (Y in [2.45, 3.95])
+  // Solid exterior wall backing spanning the full portal height [0, 3.98] so the outside -Z face is completely opaque and seamless
+  const portalExteriorCap = new THREE.Mesh(
+    new THREE.BoxGeometry(pW + 0.12, portalH + 0.06, 0.08),
+    mat.exteriorShell
+  );
+  portalExteriorCap.position.set(pMidX, portalH / 2, -halfW - T + 0.042);
+  portalExteriorCap.castShadow = true;
+  portalExteriorCap.receiveShadow = true;
+  shellGroup.add(portalExteriorCap);
+
+  // Recessed mint-green upper panel above doors (Y in [2.45, 3.95], 5mm clear of portalExteriorCap)
   const upperPortalPanel = new THREE.Mesh(
     new THREE.PlaneGeometry(pW, portalH - doorH),
     mat.mintWall
   );
-  upperPortalPanel.position.set(pMidX, doorH + (portalH - doorH) / 2, -halfW - 0.28);
+  upperPortalPanel.position.set(pMidX, doorH + (portalH - doorH) / 2, -halfW - 0.275);
   upperPortalPanel.receiveShadow = true;
   shellGroup.add(upperPortalPanel);
-
-  // Solid backing behind closed double doors so no background leaks through seams
-  const doorBacking = new THREE.Mesh(
-    new THREE.PlaneGeometry(pW - 0.04, doorH - 0.02),
-    mat.exteriorShell
-  );
-  doorBacking.position.set(pMidX, doorH / 2, -halfW - T + 0.01);
-  shellGroup.add(doorBacking);
 
   // Wooden door frame
   const doorZ = -halfW - 0.28;
@@ -556,6 +613,7 @@ function buildHall2Shell(root, mat) {
 
   // C. Proscenium Masonry Arch Wall (X in [-3.40, -2.85], depth 0.55)
   // Shape uses sx = -worldZ so rotateY(+PI/2) maps (sx, sy, sz) -> (sz, sy, -sx)
+  // Main extruded body uses white plaster so all inner arch jambs & curved soffit are crisp white.
   const prosDepth = PFX - BSX;
   const archHalfSpan = 2.95;
   const archJambY = 4.02;
@@ -563,18 +621,14 @@ function buildHall2Shell(root, mat) {
 
   const prosShape = new THREE.Shape();
   prosShape.moveTo(-halfW, SH);
+  prosShape.lineTo(-archHalfSpan, SH);
+  prosShape.lineTo(-archHalfSpan, archJambY);
+  addArchPoints(prosShape, archHalfSpan, archJambY, archCrownY, 28, false);
+  prosShape.lineTo(archHalfSpan, SH);
   prosShape.lineTo(halfW, SH);
   prosShape.lineTo(halfW, BH);
   prosShape.lineTo(-halfW, BH);
   prosShape.closePath();
-
-  const archHole = new THREE.Path();
-  archHole.moveTo(-archHalfSpan, SH);
-  archHole.lineTo(-archHalfSpan, archJambY);
-  addArchPoints(archHole, archHalfSpan, archJambY, archCrownY, 28, false);
-  archHole.lineTo(archHalfSpan, SH);
-  archHole.closePath();
-  prosShape.holes.push(archHole);
 
   const prosGeo = new THREE.ExtrudeGeometry(prosShape, {
     depth: prosDepth,
@@ -589,53 +643,46 @@ function buildHall2Shell(root, mat) {
   }
   pUv.needsUpdate = true;
 
-  const prosWall = new THREE.Mesh(prosGeo, mat.rawConcrete);
+  const prosWall = new THREE.Mesh(prosGeo, mat.archWhite);
   prosWall.position.set(BSX, 0, 0);
   prosWall.castShadow = true;
   prosWall.receiveShadow = true;
   shellGroup.add(prosWall);
 
-  // Auditorium two-tone front facade of proscenium wall (at X = PFX + 0.006, normal +X)
-  // Left & right mint-green piers (|Z| in [2.95, 4.50], Y in [1.05, 5.20])
-  for (const sxStart of [-halfW, archHalfSpan]) {
-    const pierW = halfW - archHalfSpan;
-    const pierShape = new THREE.Shape();
-    pierShape.moveTo(sxStart, SH);
-    pierShape.lineTo(sxStart + pierW, SH);
-    pierShape.lineTo(sxStart + pierW, AH);
-    pierShape.lineTo(sxStart, AH);
-    pierShape.closePath();
-    const pierGeo = new THREE.ShapeGeometry(pierShape);
-    normalizeShapeUVs(pierGeo, -halfW, W, SH, AH - SH);
-    pierGeo.rotateY(Math.PI / 2);
-    const pierMesh = new THREE.Mesh(pierGeo, mat.mintWall);
-    pierMesh.position.set(PFX + 0.006, 0, 0);
-    pierMesh.receiveShadow = true;
-    shellGroup.add(pierMesh);
-  }
+  // Auditorium-facing side of the proscenium wall (at X = PFX + 0.006, normal +X) — unified crisp white
+  const prosFrontShape = new THREE.Shape();
+  prosFrontShape.moveTo(-halfW, SH);
+  prosFrontShape.lineTo(-archHalfSpan, SH);
+  prosFrontShape.lineTo(-archHalfSpan, archJambY);
+  addArchPoints(prosFrontShape, archHalfSpan, archJambY, archCrownY, 28, false);
+  prosFrontShape.lineTo(archHalfSpan, SH);
+  prosFrontShape.lineTo(halfW, SH);
+  prosFrontShape.lineTo(halfW, AH);
+  prosFrontShape.lineTo(-halfW, AH);
+  prosFrontShape.closePath();
+  const prosFrontGeo = new THREE.ShapeGeometry(prosFrontShape);
+  normalizeShapeUVs(prosFrontGeo, -halfW, W, SH, AH - SH);
+  prosFrontGeo.rotateY(Math.PI / 2);
+  const prosFrontMesh = new THREE.Mesh(prosFrontGeo, mat.archWhite);
+  prosFrontMesh.position.set(PFX + 0.006, 0, 0);
+  prosFrontMesh.receiveShadow = true;
+  shellGroup.add(prosFrontMesh);
 
-  // Cream plaster spandrel header above the arch (Z in [-2.95, +2.95], arch -> Y = 5.20)
-  const spandrelShape = new THREE.Shape();
-  spandrelShape.moveTo(-archHalfSpan, archJambY);
-  addArchPoints(spandrelShape, archHalfSpan, archJambY, archCrownY, 28, false);
-  spandrelShape.lineTo(archHalfSpan, AH);
-  spandrelShape.lineTo(-archHalfSpan, AH);
-  spandrelShape.closePath();
-  const spandrelGeo = new THREE.ShapeGeometry(spandrelShape);
-  normalizeShapeUVs(spandrelGeo, -archHalfSpan, archHalfSpan * 2, archJambY, AH - archJambY);
-  spandrelGeo.rotateY(Math.PI / 2);
-  const spandrelMesh = new THREE.Mesh(spandrelGeo, mat.creamPlaster);
-  spandrelMesh.position.set(PFX + 0.006, 0, 0);
-  spandrelMesh.receiveShadow = true;
-  shellGroup.add(spandrelMesh);
+  // Backstage-facing side of the proscenium wall (at X = BSX - 0.006, normal -X) — weathered concrete
+  const prosBackGeo = new THREE.ShapeGeometry(prosShape);
+  normalizeShapeUVs(prosBackGeo, -halfW, W, SH, BH - SH);
+  prosBackGeo.rotateY(-Math.PI / 2);
+  const prosBackMesh = new THREE.Mesh(prosBackGeo, mat.rawConcrete);
+  prosBackMesh.position.set(BSX - 0.006, 0, 0);
+  prosBackMesh.receiveShadow = true;
+  shellGroup.add(prosBackMesh);
 
-  // Exterior upper fly-loft step wall above auditorium roof (X = PFX, Y in [5.20, 7.06])
+  // Solid exterior upper fly-loft step wall above auditorium roof (X = PFX, Y in [5.20, 7.06])
   const flyLoftFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(W + 2 * T, BH + T - AH),
+    new THREE.BoxGeometry(0.04, BH + T - AH, W + 2 * T),
     mat.exteriorShell
   );
-  flyLoftFace.rotation.y = Math.PI / 2;
-  flyLoftFace.position.set(PFX + 0.004, AH + (BH + T - AH) / 2, 0);
+  flyLoftFace.position.set(PFX - 0.016, AH + (BH + T - AH) / 2, 0);
   flyLoftFace.castShadow = true;
   flyLoftFace.receiveShadow = true;
   shellGroup.add(flyLoftFace);
@@ -650,10 +697,14 @@ function buildHall2Shell(root, mat) {
   prosCutCap.receiveShadow = true;
   shellGroup.add(prosCutCap);
 
-  // D. Stepped Roof Slabs & Ceilings (grouped so high overhead views can show a clean floorplan cutaway)
+  // D. Stepped Roof Slabs & Ceilings (grouped so high overhead views hide roof AND ceiling-mounted gear)
   const roofGroup = new THREE.Group();
   roofGroup.name = 'Hall2RoofCutaway';
   shellGroup.add(roofGroup);
+
+  const ceilingAttachments = new THREE.Group();
+  ceilingAttachments.name = 'Hall2CeilingAttachments';
+  roofGroup.add(ceilingAttachments);
 
   // Backstage roof slab (X in [-9.96, -2.85], Y in [6.70, 7.06])
   const bsRoofLen = PFX - (-halfL - T);
@@ -676,25 +727,6 @@ function buildHall2Shell(root, mat) {
   bsCeilingInner.position.set((-halfL + BSX) / 2, BH - 0.005, 0);
   bsCeilingInner.receiveShadow = true;
   roofGroup.add(bsCeilingInner);
-
-  // Two horizontal dark steel rigging pipes along backstage upper side walls
-  for (const side of [-1, 1]) {
-    const pipeLen = BSX - -halfL - 0.25;
-    const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.036, pipeLen, 12),
-      mat.darkMetal
-    );
-    pipe.rotation.z = Math.PI / 2;
-    pipe.position.set((-halfL + BSX) / 2, 5.75, side * 4.28);
-    pipe.castShadow = true;
-    shellGroup.add(pipe);
-
-    for (const bx of [-8.8, -6.5, -4.1]) {
-      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.24), mat.darkMetal);
-      bracket.position.set(bx, 5.75, side * 4.38);
-      shellGroup.add(bracket);
-    }
-  }
 
   // Auditorium roof slab (X in [-2.85, +9.60], Y in [5.20, 5.56])
   const audRoofSlab = new THREE.Mesh(
@@ -937,12 +969,7 @@ function buildHall2Shell(root, mat) {
     rearWallGroup.add(handle);
   }
 
-  // Subtle horizontal dark conduit across rear wall
-  const rearConduit = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, W - 0.3), mat.darkMetal);
-  rearConduit.position.set(halfL - 0.03, 2.65, 0);
-  rearWallGroup.add(rearConduit);
-
-  return { leftWallGroup, rearWallGroup, roofGroup };
+  return { leftWallGroup, rearWallGroup, roofGroup, ceilingAttachments };
 }
 
 function buildHall2Stage(root, mat) {
@@ -1114,12 +1141,476 @@ function buildHall2CeilingFixtures(root, mat) {
   return { wireXs, bulbY: baseWireY - 0.34 };
 }
 
-function buildHall2LightingRig(root, ceilingMeta) {
-  const hemiLight = new THREE.HemisphereLight(0xe4ece8, 0x262420, 0.52);
+function createTrussClamp(mat, chordRadius = 0.018) {
+  const clamp = new THREE.Group();
+  const collarOuterR = chordRadius + 0.016;
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(chordRadius + 0.008, 0.01, 8, 18),
+    mat.aluminum
+  );
+  ring.scale.set(1, 1, 1.75);
+  clamp.add(ring);
+
+  const lockEar = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.024, 0.036), mat.aluminum);
+  lockEar.position.set(collarOuterR + 0.004, 0.004, 0);
+  clamp.add(lockEar);
+
+  const knob = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.056, 0.016), mat.darkMetal);
+  knob.position.set(collarOuterR + 0.028, 0.004, 0);
+  knob.rotation.x = 0.35;
+  clamp.add(knob);
+
+  const babyPinLen = 0.075;
+  const spigot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.009, 0.009, babyPinLen, 10),
+    mat.aluminum
+  );
+  spigot.position.set(0, -collarOuterR - babyPinLen / 2, 0);
+  clamp.add(spigot);
+
+  return { group: clamp, pinTipY: -collarOuterR - babyPinLen };
+}
+
+function createBoxTruss(parent, trussX, trussY, lengthZ, ceilingY, mat, bays = 18) {
+  const group = new THREE.Group();
+  parent.add(group);
+
+  const zStart = -lengthZ / 2;
+  const halfBox = 0.13;
+  const chordRadius = 0.018;
+
+  // 4 brushed-aluminum main horizontal chords along Z
+  const chordGeo = new THREE.CylinderGeometry(chordRadius, chordRadius, lengthZ, 10);
+  chordGeo.rotateX(Math.PI / 2);
+  for (const [dx, dy] of [
+    [-halfBox, -halfBox],
+    [halfBox, -halfBox],
+    [-halfBox, halfBox],
+    [halfBox, halfBox],
+  ]) {
+    const chord = new THREE.Mesh(chordGeo, mat.aluminum);
+    chord.position.set(trussX + dx, trussY + dy, 0);
+    chord.castShadow = true;
+    group.add(chord);
+  }
+
+  const yUp = new THREE.Vector3(0, 1, 0);
+  function addStrut(p1, p2, radius = 0.009) {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    const strut = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, len, 6),
+      mat.aluminum
+    );
+    strut.position.copy(p1).add(p2).multiplyScalar(0.5);
+    strut.quaternion.setFromUnitVectors(yUp, dir.normalize());
+    group.add(strut);
+  }
+
+  const bayLen = lengthZ / bays;
+  for (let i = 0; i <= bays; i++) {
+    const z0 = zStart + i * bayLen;
+    if (i === 0 || i === bays || i % 2 === 0) {
+      const p00 = new THREE.Vector3(trussX - halfBox, trussY - halfBox, z0);
+      const p10 = new THREE.Vector3(trussX + halfBox, trussY - halfBox, z0);
+      const p11 = new THREE.Vector3(trussX + halfBox, trussY + halfBox, z0);
+      const p01 = new THREE.Vector3(trussX - halfBox, trussY + halfBox, z0);
+      addStrut(p00, p10, 0.011);
+      addStrut(p10, p11, 0.011);
+      addStrut(p11, p01, 0.011);
+      addStrut(p01, p00, 0.011);
+    }
+
+    if (i < bays) {
+      const z1 = z0 + bayLen;
+      const flip = i % 2 === 0;
+      addStrut(
+        new THREE.Vector3(trussX + halfBox, trussY + (flip ? -halfBox : halfBox), z0),
+        new THREE.Vector3(trussX + halfBox, trussY + (flip ? halfBox : -halfBox), z1)
+      );
+      addStrut(
+        new THREE.Vector3(trussX - halfBox, trussY + (flip ? halfBox : -halfBox), z0),
+        new THREE.Vector3(trussX - halfBox, trussY + (flip ? -halfBox : halfBox), z1)
+      );
+      addStrut(
+        new THREE.Vector3(trussX + (flip ? -halfBox : halfBox), trussY + halfBox, z0),
+        new THREE.Vector3(trussX + (flip ? halfBox : -halfBox), trussY + halfBox, z1)
+      );
+      addStrut(
+        new THREE.Vector3(trussX + (flip ? halfBox : -halfBox), trussY - halfBox, z0),
+        new THREE.Vector3(trussX + (flip ? -halfBox : halfBox), trussY - halfBox, z1)
+      );
+    }
+  }
+
+  // 3 dark steel vertical drop rods + square ceiling anchor plates up to ceilingY
+  const rodLen = Math.max(0.08, ceilingY - (trussY + halfBox));
+  const hangerSpan = Math.min(lengthZ * 0.42, lengthZ / 2 - 0.35);
+  for (const hz of [-hangerSpan, 0, hangerSpan]) {
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, rodLen, 8),
+      mat.darkMetal
+    );
+    rod.position.set(trussX, trussY + halfBox + rodLen / 2, hz);
+    group.add(rod);
+
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.025, 0.18), mat.darkMetal);
+    plate.position.set(trussX, ceilingY - 0.014, hz);
+    group.add(plate);
+  }
+
+  return { group, halfBox, chordRadius };
+}
+
+function buildPar64LongNoseFixture(mat) {
+  const headPivot = new THREE.Group();
+
+  // Long matte-black cylindrical barrel (local +Z = front lens direction)
+  const barrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.105, 0.105, 0.34, 18),
+    mat.darkMetal
+  );
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0, 0.04);
+  barrel.castShadow = true;
+  headPivot.add(barrel);
+
+  // Stepped rear cooling-vent collar ring
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.112, 0.112, 0.045, 18),
+    mat.darkMetal
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 0, -0.09);
+  headPivot.add(collar);
+
+  // Hemispherical rear lamp-cap dome
+  const rearDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.105, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    mat.darkMetal
+  );
+  rearDome.rotation.x = -Math.PI / 2;
+  rearDome.position.set(0, 0, -0.13);
+  rearDome.castShadow = true;
+  headPivot.add(rearDome);
+
+  // Front rolled bezel ring
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.008, 8, 20), mat.darkMetal);
+  rim.position.set(0, 0, 0.21);
+  headPivot.add(rim);
+
+  // Recessed glowing warm tungsten 3200K PAR 64 lens
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.094, 16), mat.par64Lens);
+  lens.position.set(0, 0, 0.195);
+  headPivot.add(lens);
+
+  // Iconic square gel-frame holder (0.25 x 0.25m) with 4 clip tabs
+  const frameZ = 0.218;
+  const frameSize = 0.25;
+  const barT = 0.022;
+  for (const s of [-1, 1]) {
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(frameSize, barT, 0.006), mat.darkMetal);
+    hBar.position.set(0, s * (frameSize / 2 - barT / 2), frameZ);
+    headPivot.add(hBar);
+
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(barT, frameSize, 0.006), mat.darkMetal);
+    vBar.position.set(s * (frameSize / 2 - barT / 2), 0, frameZ);
+    headPivot.add(vBar);
+
+    // Clip tabs on top/bottom & sides
+    const clipH = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.018, 0.02), mat.aluminum);
+    clipH.position.set(0, s * (frameSize / 2 + 0.004), frameZ - 0.004);
+    headPivot.add(clipH);
+  }
+
+  return headPivot;
+}
+
+function buildFreeColorLedParFixture(mat) {
+  const headPivot = new THREE.Group();
+
+  // Compact matte-black ribbed drum (Free Color P1810 / P543 silhouette, local +Z = front LED face)
+  const drum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.118, 0.125, 18),
+    mat.darkMetal
+  );
+  drum.rotation.x = Math.PI / 2;
+  drum.position.set(0, 0, 0);
+  drum.castShadow = true;
+  headPivot.add(drum);
+
+  // 12 external radial heatsink cooling fins around barrel
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI * 2) / 12;
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.016, 0.11), mat.darkMetal);
+    fin.position.set(Math.cos(a) * 0.122, Math.sin(a) * 0.122, -0.004);
+    fin.rotation.z = a;
+    headPivot.add(fin);
+  }
+
+  // Slightly tapered rear driver housing cap
+  const rearCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.116, 0.095, 0.04, 16),
+    mat.darkMetal
+  );
+  rearCap.rotation.x = Math.PI / 2;
+  rearCap.position.set(0, 0, -0.08);
+  rearCap.castShadow = true;
+  headPivot.add(rearCap);
+
+  // Small white "Free COLOR" side badges on both flanks
+  const badgeGeo = new THREE.PlaneGeometry(0.078, 0.04);
+  for (const side of [-1, 1]) {
+    const badge = new THREE.Mesh(badgeGeo, mat.freeColorBadge);
+    badge.position.set(side * 0.128, 0.018, 0.004);
+    badge.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    headPivot.add(badge);
+  }
+
+  // Front bezel collar + circular 18-LED TIR lens faceplate
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.01, 8, 22), mat.darkMetal);
+  bezel.position.set(0, 0, 0.062);
+  headPivot.add(bezel);
+
+  const ledFace = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), mat.freeColorFace);
+  ledFace.position.set(0, 0, 0.065);
+  headPivot.add(ledFace);
+
+  return headPivot;
+}
+
+function buildHall2TrussesAndLights(parent, mat) {
+  const rigGroup = new THREE.Group();
+  rigGroup.name = 'Hall2TrussesAndLights';
+  parent.add(rigGroup);
+
+  // 1. Front-Fill Aluminum Box Truss (X = +2.35, Y = 4.58, length 6.40m) hung from auditorium ceiling (5.20m)
+  const frontTrussX = 2.35;
+  const frontTrussY = 4.58;
+  const frontTruss = createBoxTruss(
+    rigGroup,
+    frontTrussX,
+    frontTrussY,
+    6.4,
+    HALL2.auditoriumHeight,
+    mat,
+    18
+  );
+
+  // 4 Classic PAR 64 Long-Nose Stage Cans clamped to lower -X chord facing the stage
+  const frontParZs = [-2.4, -0.8, 0.8, 2.4];
+  const frontChordX = frontTrussX - frontTruss.halfBox;
+  const frontChordY = frontTrussY - frontTruss.halfBox;
+
+  for (const zPos of frontParZs) {
+    const anchor = new THREE.Group();
+    anchor.position.set(frontChordX, frontChordY, zPos);
+    rigGroup.add(anchor);
+
+    const { group: clampGroup, pinTipY } = createTrussClamp(mat, frontTruss.chordRadius);
+    clampGroup.rotation.y = Math.PI;
+    anchor.add(clampGroup);
+
+    const pivotYOffset = -0.175;
+    const pivotWorldPos = new THREE.Vector3(frontChordX, frontChordY + pinTipY + pivotYOffset, zPos);
+    const targetPos = new THREE.Vector3(-2.4, 2.15, zPos * 0.72);
+    const toTarget = new THREE.Vector3().subVectors(targetPos, pivotWorldPos);
+    const horizDist = Math.hypot(toTarget.x, toTarget.z);
+
+    const swivel = new THREE.Group();
+    swivel.position.set(0, pinTipY, 0);
+    swivel.rotation.y = Math.atan2(toTarget.x, toTarget.z);
+    anchor.add(swivel);
+
+    // Matte-black U-yoke + oversized side thumb-knobs
+    const yokeCrown = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.022, 0.03), mat.darkMetal);
+    yokeCrown.position.set(0, -0.014, 0);
+    swivel.add(yokeCrown);
+
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.175, 0.03), mat.darkMetal);
+      arm.position.set(s * 0.132, -0.095, 0);
+      swivel.add(arm);
+
+      const knob = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.026, 0.026, 10),
+        mat.darkMetal
+      );
+      knob.rotation.z = Math.PI / 2;
+      knob.position.set(s * 0.154, pivotYOffset, 0);
+      swivel.add(knob);
+    }
+
+    const headPivot = buildPar64LongNoseFixture(mat);
+    headPivot.position.set(0, pivotYOffset, 0);
+    headPivot.rotation.x = Math.atan2(-toTarget.y, horizDist);
+    swivel.add(headPivot);
+  }
+
+  // 2. Backlight Aluminum Box Truss (X = -6.10, Y = 4.82, length 6.00m) hung from backstage ceiling (6.70m)
+  const backTrussX = -6.1;
+  const backTrussY = 4.82;
+  const backTruss = createBoxTruss(
+    rigGroup,
+    backTrussX,
+    backTrussY,
+    6.0,
+    HALL2.backstageHeight,
+    mat,
+    18
+  );
+
+  // 6 Budget Static Free Color LED PARs clamped to lower +X chord aiming forward/down onto stage
+  const backParZs = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
+  const backChordX = backTrussX + backTruss.halfBox;
+  const backChordY = backTrussY - backTruss.halfBox;
+
+  for (const zPos of backParZs) {
+    const anchor = new THREE.Group();
+    anchor.position.set(backChordX, backChordY, zPos);
+    rigGroup.add(anchor);
+
+    const { group: clampGroup, pinTipY } = createTrussClamp(mat, backTruss.chordRadius);
+    anchor.add(clampGroup);
+
+    const pivotYOffset = -0.175;
+    const pivotWorldPos = new THREE.Vector3(backChordX, backChordY + pinTipY + pivotYOffset, zPos);
+    const targetPos = new THREE.Vector3(-2.2, 1.85, zPos * 0.85);
+    const toTarget = new THREE.Vector3().subVectors(targetPos, pivotWorldPos);
+    const horizDist = Math.hypot(toTarget.x, toTarget.z);
+
+    const swivel = new THREE.Group();
+    swivel.position.set(0, pinTipY, 0);
+    swivel.rotation.y = Math.atan2(toTarget.x, toTarget.z);
+    anchor.add(swivel);
+
+    // Dual split U-yoke (primary hanging yoke + secondary nested scissor yoke)
+    const outerCrown = new THREE.Mesh(new THREE.BoxGeometry(0.325, 0.02, 0.026), mat.darkMetal);
+    outerCrown.position.set(0, -0.012, 0);
+    swivel.add(outerCrown);
+
+    const innerCrown = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.018, 0.024), mat.darkMetal);
+    innerCrown.position.set(0, -0.036, -0.058);
+    innerCrown.rotation.x = 0.25;
+    swivel.add(innerCrown);
+
+    for (const s of [-1, 1]) {
+      const outerArm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.175, 0.026), mat.darkMetal);
+      outerArm.position.set(s * 0.154, -0.095, 0);
+      swivel.add(outerArm);
+
+      const innerArm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.155, 0.024), mat.darkMetal);
+      innerArm.position.set(s * 0.142, -0.105, -0.028);
+      innerArm.rotation.x = -0.3;
+      swivel.add(innerArm);
+
+      const knob = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.028, 0.028, 0.026, 10),
+        mat.darkMetal
+      );
+      knob.rotation.z = Math.PI / 2;
+      knob.position.set(s * 0.172, pivotYOffset, 0);
+      swivel.add(knob);
+    }
+
+    const headPivot = buildFreeColorLedParFixture(mat);
+    headPivot.position.set(0, pivotYOffset, 0);
+    headPivot.rotation.x = Math.atan2(-toTarget.y, horizDist);
+    swivel.add(headPivot);
+  }
+
+  return { frontTrussX, frontTrussY, backTrussX, backTrussY };
+}
+
+function buildHall2LedScreen(root, mat) {
+  const screenGroup = new THREE.Group();
+  screenGroup.name = 'Hall2LedScreen16x9';
+  root.add(screenGroup);
+
+  const stageY = HALL2.stageHeight;
+  const screenX = -8.85;
+  const screenW = 4.8; // Exact 16:9 (4.80 x 2.70)
+  const screenH = 2.7;
+  const screenBottomY = 1.5;
+  const screenCenterY = screenBottomY + screenH / 2; // 2.85
+
+  // Outer matte-black aluminum bezel frame & rear chassis
+  const bezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, screenH + 0.06, screenW + 0.06),
+    mat.darkMetal
+  );
+  bezel.position.set(screenX, screenCenterY, 0);
+  bezel.castShadow = true;
+  bezel.receiveShadow = true;
+  screenGroup.add(bezel);
+
+  // Active 16:9 modular LED display face (facing +X into the hall, 3mm clear of chassis front)
+  const display = new THREE.Mesh(
+    new THREE.PlaneGeometry(screenW, screenH),
+    mat.ledScreenMat
+  );
+  display.rotation.y = Math.PI / 2;
+  display.position.set(screenX + 0.058, screenCenterY, 0);
+  screenGroup.add(display);
+
+  // Rear modular cabinet structural ribs (8 columns x 5 rows) + power/receiving control box
+  const backX = screenX - 0.062;
+  for (let c = 0; c <= 8; c++) {
+    const rz = -screenW / 2 + (c * screenW) / 8;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.025, screenH, 0.024), mat.exteriorShell);
+    rib.position.set(backX, screenCenterY, rz);
+    screenGroup.add(rib);
+  }
+  for (let r = 0; r <= 5; r++) {
+    const ry = screenBottomY + (r * screenH) / 5;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.024, screenW), mat.exteriorShell);
+    rib.position.set(backX, ry, 0);
+    screenGroup.add(rib);
+  }
+  const ctrlBox = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.42, 0.64), mat.exteriorShell);
+  ctrlBox.position.set(screenX - 0.1, screenBottomY + 0.55, 0);
+  screenGroup.add(ctrlBox);
+
+  // 3 black steel ground-support riser columns on stage deck with outrigger feet & diagonal struts
+  const colX = -9.02;
+  const colTopY = 3.95;
+  const colH = colTopY - stageY;
+  for (const cz of [-1.85, 0, 1.85]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.065, colH, 0.065), mat.darkMetal);
+    col.position.set(colX, stageY + colH / 2, cz);
+    col.castShadow = true;
+    screenGroup.add(col);
+
+    // Outrigger foot resting on stage deck
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.045, 0.12), mat.darkMetal);
+    foot.position.set(-9.1, stageY + 0.0225, cz);
+    foot.castShadow = true;
+    screenGroup.add(foot);
+
+    // Diagonal rear brace strut
+    const braceP1 = new THREE.Vector3(colX, stageY + 1.05, cz);
+    const braceP2 = new THREE.Vector3(-9.4, stageY + 0.04, cz);
+    const bVec = new THREE.Vector3().subVectors(braceP2, braceP1);
+    const brace = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, bVec.length(), 0.036),
+      mat.darkMetal
+    );
+    brace.position.copy(braceP1).add(braceP2).multiplyScalar(0.5);
+    brace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bVec.clone().normalize());
+    brace.castShadow = true;
+    screenGroup.add(brace);
+  }
+
+  return { screenX, screenCenterY };
+}
+
+function buildHall2LightingRig(root, ceilingMeta, _rigMeta, ledMeta) {
+  const hemiLight = new THREE.HemisphereLight(0xe4ece8, 0x262420, 0.5);
   root.add(hemiLight);
 
   // Studio key directional light illuminating the stepped birch cutaway silhouette
-  const studioKey = new THREE.DirectionalLight(0xfff5e8, 1.38);
+  const studioKey = new THREE.DirectionalLight(0xfff5e8, 1.35);
   studioKey.position.set(16.0, 19.0, 17.5);
   studioKey.castShadow = true;
   studioKey.shadow.mapSize.set(2048, 2048);
@@ -1140,7 +1631,6 @@ function buildHall2LightingRig(root, ceilingMeta) {
 
   // Daylight SpotLight pouring through backstage windows
   const daylightLights = [];
-
   const bsSun = new THREE.SpotLight(0xfff0d4, 145, 22, Math.PI / 2.6, 0.55, 1.3);
   bsSun.position.set(-6.5, 4.1, -4.35);
   bsSun.target.position.set(-6.6, 1.05, 0.6);
@@ -1163,13 +1653,39 @@ function buildHall2LightingRig(root, ceilingMeta) {
     festoonLights.push(pt);
   }
 
-  // Subtle warm accent SpotLight inside backstage illuminating the stage
-  const stageSpot = new THREE.SpotLight(0xffe7c2, 65, 16, Math.PI / 3.0, 0.62, 1.4);
-  stageSpot.position.set(-3.9, 5.1, 0.3);
-  stageSpot.target.position.set(-7.8, 1.6, -0.5);
-  stageSpot.userData.baseIntensity = 65;
-  root.add(stageSpot);
-  root.add(stageSpot.target);
+  // Front-fill PAR 64 warm tungsten wash SpotLights (cast shadows onto stage & white arch)
+  const frontParLights = [];
+  for (const lz of [-1.6, 1.6]) {
+    const spot = new THREE.SpotLight(0xffdca8, 68, 18, Math.PI / 4.0, 0.62, 1.4);
+    spot.position.set(2.1, 4.25, lz);
+    spot.target.position.set(-2.9, 1.9, lz * 0.55);
+    spot.castShadow = true;
+    spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.bias = -0.0006;
+    spot.shadow.normalBias = 0.025;
+    spot.userData.baseIntensity = 68;
+    root.add(spot);
+    root.add(spot.target);
+    frontParLights.push(spot);
+  }
+
+  // Backlight truss Free Color static LED PAR cool wash SpotLights
+  const backLedLights = [];
+  for (const lz of [-1.5, 1.5]) {
+    const spot = new THREE.SpotLight(0x94ccff, 78, 16, Math.PI / 2.8, 0.68, 1.35);
+    spot.position.set(-5.85, 4.55, lz);
+    spot.target.position.set(-2.2, 1.3, lz * 0.55);
+    spot.userData.baseIntensity = 78;
+    root.add(spot);
+    root.add(spot.target);
+    backLedLights.push(spot);
+  }
+
+  // Subtle cool-blue spill light emitted by the 16:9 LED video wall onto the wooden stage
+  const ledScreenLight = new THREE.PointLight(0x5b8bc4, 12, 9.5, 1.6);
+  ledScreenLight.position.set(ledMeta.screenX + 1.85, ledMeta.screenCenterY - 0.75, 0);
+  ledScreenLight.userData.baseIntensity = 12;
+  root.add(ledScreenLight);
 
   return {
     hemiLight,
@@ -1177,7 +1693,9 @@ function buildHall2LightingRig(root, ceilingMeta) {
     studioRim,
     daylightLights,
     festoonLights,
-    stageSpot,
+    frontParLights,
+    backLedLights,
+    ledScreenLight,
   };
 }
 
@@ -1186,7 +1704,7 @@ export const hall2Definition = {
   name: 'Актовый зал',
   shortName: 'Зал 2',
   subtitle: 'Архитектурный разрез · по видеообзору',
-  meta: '19.2×9.0×6.7 м · арка, сцена, окна',
+  meta: '19.2×9.0×6.7 м · арка, фермы, LED-экран',
   badge: '02',
   iconType: 'auditorium',
   fogDensity: 0.012,
@@ -1220,6 +1738,12 @@ export const hall2Definition = {
       target: new THREE.Vector3(-5.6, 2.45, 0.0),
       fov: 44,
     },
+    truss: {
+      label: 'Фермы и свет',
+      pos: new THREE.Vector3(5.2, 3.9, 2.7),
+      target: new THREE.Vector3(-4.8, 3.85, -0.2),
+      fov: 46,
+    },
     backstage: {
       label: 'Закулисье',
       pos: new THREE.Vector3(-2.5, 2.55, 2.15),
@@ -1234,7 +1758,6 @@ export const hall2Definition = {
     },
     side_cutaway: {
       label: 'Разрез сбоку',
-      fullWidth: true,
       pos: new THREE.Vector3(2.1, 3.1, 32.5),
       target: new THREE.Vector3(2.1, 2.85, 0.0),
       fov: 30,
@@ -1242,24 +1765,28 @@ export const hall2Definition = {
   },
   moods: {
     studio: {
-      exposure: 1.06,
+      exposure: 1.05,
       envIntensity: 0.36,
-      hemi: 0.52,
-      studioKey: 1.38,
+      hemi: 0.5,
+      studioKey: 1.35,
       studioRim: 0.42,
-      festoonMult: 1.0,
-      daylightMult: 1.0,
-      stageSpotMult: 0.55,
+      festoonMult: 0.92,
+      daylightMult: 0.92,
+      parMult: 0.58,
+      backLedMult: 0.95,
+      screenMult: 0.95,
     },
     worship: {
       exposure: 0.92,
-      envIntensity: 0.1,
-      hemi: 0.12,
-      studioKey: 0.24,
-      studioRim: 0.14,
-      festoonMult: 0.16,
-      daylightMult: 0.08,
-      stageSpotMult: 2.9,
+      envIntensity: 0.08,
+      hemi: 0.1,
+      studioKey: 0.18,
+      studioRim: 0.12,
+      festoonMult: 0.08,
+      daylightMult: 0.04,
+      parMult: 1.15,
+      backLedMult: 2.35,
+      screenMult: 1.25,
     },
     inspect: {
       exposure: 1.24,
@@ -1267,14 +1794,18 @@ export const hall2Definition = {
       hemi: 0.88,
       studioKey: 1.85,
       studioRim: 0.72,
-      festoonMult: 1.3,
-      daylightMult: 1.25,
-      stageSpotMult: 0.95,
+      festoonMult: 1.25,
+      daylightMult: 1.2,
+      parMult: 1.05,
+      backLedMult: 1.1,
+      screenMult: 0.95,
     },
   },
   toggles: [
     { key: 'festoon', label: 'Гирлянды ламп', defaultValue: true },
     { key: 'daylight', label: 'Дневной свет (окна)', defaultValue: true },
+    { key: 'stageRig', label: 'Фермы и PAR-свет', defaultValue: true },
+    { key: 'ledScreen', label: 'LED-экран 16:9', defaultValue: true },
   ],
   build() {
     const built = buildAuditoriumHallScene();
@@ -1287,6 +1818,8 @@ export const hall2Definition = {
       applyLighting(moodCfg, toggleState) {
         const festoonEnabled = Boolean(toggleState.festoon);
         const daylightEnabled = Boolean(toggleState.daylight);
+        const stageRigEnabled = Boolean(toggleState.stageRig);
+        const ledScreenEnabled = Boolean(toggleState.ledScreen);
 
         lights.hemiLight.intensity = moodCfg.hemi;
         lights.studioKey.intensity = moodCfg.studioKey;
@@ -1308,9 +1841,28 @@ export const hall2Definition = {
           ? 2.35 * Math.max(0.18, moodCfg.daylightMult)
           : 0.08;
 
-        lights.stageSpot.visible = moodCfg.stageSpotMult > 0;
-        lights.stageSpot.intensity = lights.stageSpot.userData.baseIntensity * moodCfg.stageSpotMult;
+        lights.frontParLights.forEach((spot) => {
+          spot.visible = stageRigEnabled;
+          spot.intensity = stageRigEnabled ? spot.userData.baseIntensity * moodCfg.parMult : 0;
+        });
+        materials.par64Lens.emissiveIntensity = stageRigEnabled
+          ? 2.2 * Math.max(0.45, moodCfg.parMult)
+          : 0.04;
 
+        lights.backLedLights.forEach((spot) => {
+          spot.visible = stageRigEnabled;
+          spot.intensity = stageRigEnabled ? spot.userData.baseIntensity * moodCfg.backLedMult : 0;
+        });
+        materials.freeColorFace.emissiveIntensity = stageRigEnabled
+          ? 1.35 * Math.max(0.45, moodCfg.backLedMult)
+          : 0.05;
+
+        lights.ledScreenLight.visible = ledScreenEnabled;
+        lights.ledScreenLight.intensity = ledScreenEnabled
+          ? lights.ledScreenLight.userData.baseIntensity * moodCfg.screenMult
+          : 0;
+        materials.ledScreenMat.emissiveIntensity = ledScreenEnabled ? moodCfg.screenMult : 0.0;
+        materials.ledScreenMat.color.setHex(ledScreenEnabled ? 0x4b5868 : 0x22262b);
       },
       updateVisibility(camPos) {
         const halfL = HALL2.length / 2;
@@ -1329,7 +1881,7 @@ export const hall2Definition = {
             camPos.y < HALL2.auditoriumHeight + 0.05;
         }
         if (roofGroup) {
-          // Reveal interior floorplan when looking from high overhead (top view)
+          // Reveal interior floorplan when looking from high overhead (hides roof AND all ceiling-mounted fixtures/trusses)
           roofGroup.visible = camPos.y < 10.5;
         }
       },

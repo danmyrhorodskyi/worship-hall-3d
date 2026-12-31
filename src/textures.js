@@ -943,3 +943,225 @@ export function createDarkWoodTexture() {
   return configureTexture(canvas, 1, 1, true);
 }
 
+/**
+ * Circular 18-LED TIR lens faceplate matching Free Color P1810 / budget static LED PAR fixtures
+ */
+export function createFreeColorLedFaceTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.fillStyle = '#111315';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle recessed bezel ring
+  const rimGrad = ctx.createRadialGradient(cx, cy, size * 0.41, cx, cy, size * 0.49);
+  rimGrad.addColorStop(0, '#181a1d');
+  rimGrad.addColorStop(0.7, '#262a2e');
+  rimGrad.addColorStop(1, '#0c0d0e');
+  ctx.fillStyle = rimGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.49, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner matte black PCB disc
+  ctx.fillStyle = '#121417';
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 18 TIR optics: 1 center + 6 inner ring + 11 outer ring
+  const leds = [{ x: cx, y: cy, tint: 'rgba(130, 210, 255, 0.92)' }];
+  const innerTints = [
+    'rgba(100, 235, 185, 0.92)',
+    'rgba(110, 185, 255, 0.92)',
+    'rgba(145, 240, 210, 0.9)',
+  ];
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6;
+    leds.push({
+      x: cx + Math.cos(a) * 44,
+      y: cy + Math.sin(a) * 44,
+      tint: innerTints[i % innerTints.length],
+    });
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = (i * Math.PI * 2) / 11 + 0.14;
+    leds.push({
+      x: cx + Math.cos(a) * 84,
+      y: cy + Math.sin(a) * 84,
+      tint: i % 3 === 0 ? 'rgba(120, 230, 200, 0.9)' : 'rgba(115, 180, 255, 0.92)',
+    });
+  }
+
+  for (const led of leds) {
+    // Chrome outer lens rim
+    ctx.fillStyle = '#7b8794';
+    ctx.beginPath();
+    ctx.arc(led.x, led.y, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Recessed dark collar
+    ctx.fillStyle = '#20262c';
+    ctx.beginPath();
+    ctx.arc(led.x, led.y, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Faceted TIR optic glow
+    const lg = ctx.createRadialGradient(led.x, led.y, 1.5, led.x, led.y, 14.5);
+    lg.addColorStop(0, '#f4fbff');
+    lg.addColorStop(0.28, led.tint);
+    lg.addColorStop(0.72, 'rgba(38, 72, 92, 0.92)');
+    lg.addColorStop(1, '#18242e');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(led.x, led.y, 14.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle concentric TIR ring specular
+    ctx.strokeStyle = 'rgba(220, 245, 255, 0.42)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(led.x, led.y, 8.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Four small corner housing screws
+  ctx.fillStyle = '#4f5458';
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * 104, cy + Math.sin(a) * 104, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return configureTexture(canvas, 1, 1, true);
+}
+
+/**
+ * Small white side sticker badge matching Free Color P543/P1810 budget LED PAR fixtures
+ */
+export function createFreeColorBadgeTexture() {
+  const w = 128;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f2f4f7';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle blue gear/sunburst emblem on left side
+  const gx = 28;
+  const gy = h / 2;
+  ctx.fillStyle = '#2563c9';
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    ctx.save();
+    ctx.translate(gx + Math.cos(a) * 11, gy + Math.sin(a) * 11);
+    ctx.rotate(a);
+    ctx.fillRect(-3, -2.5, 6, 5);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(gx, gy, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f2f4f7';
+  ctx.beginPath();
+  ctx.arc(gx, gy, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#181a1d';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Free', 48, 22);
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText('COLOR', 48, 42);
+
+  return configureTexture(canvas, 1, 1, true);
+}
+
+/**
+ * 16:9 modular LED video wall texture with subtle architectural gradient, tile seams, and pixel pitch grid
+ */
+export function createLedScreenTexture() {
+  const w = 1024;
+  const h = 576;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Deep slate-navy to subtle warm-horizon stage backdrop gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#0a1526');
+  bg.addColorStop(0.55, '#132844');
+  bg.addColorStop(0.84, '#1f3b5c');
+  bg.addColorStop(1, '#2b323b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft radial center stage glow & warm horizon accent
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.62, 24, w * 0.5, h * 0.62, w * 0.46);
+  glow.addColorStop(0, 'rgba(130, 178, 224, 0.34)');
+  glow.addColorStop(0.55, 'rgba(72, 122, 176, 0.16)');
+  glow.addColorStop(1, 'rgba(10, 21, 38, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  const horizon = ctx.createRadialGradient(w * 0.5, h * 0.96, 12, w * 0.5, h * 0.96, w * 0.38);
+  horizon.addColorStop(0, 'rgba(232, 168, 108, 0.32)');
+  horizon.addColorStop(0.5, 'rgba(200, 130, 76, 0.1)');
+  horizon.addColorStop(1, 'rgba(200, 130, 76, 0)');
+  ctx.fillStyle = horizon;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine micro-pixel scanlines for authentic LED pitch look
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+  for (let y = 0; y < h; y += 6) {
+    ctx.fillRect(0, y, w, 1.5);
+  }
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+  for (let x = 0; x < w; x += 6) {
+    ctx.fillRect(x, 0, 1, h);
+  }
+
+  // Modular LED cabinet seam lines (8 columns x 5 rows)
+  const cols = 8;
+  const rows = 5;
+  ctx.strokeStyle = 'rgba(6, 10, 16, 0.42)';
+  ctx.lineWidth = 2;
+  for (let c = 1; c < cols; c++) {
+    const x = Math.round((c * w) / cols);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let r = 1; r < rows; r++) {
+    const y = Math.round((r * h) / rows);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  // Very subtle inner edge vignette
+  const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.32, w * 0.5, h * 0.5, w * 0.62);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(1, 'rgba(4, 8, 14, 0.45)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = configureTexture(canvas, 1, 1, true);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+

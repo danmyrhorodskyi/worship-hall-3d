@@ -336,6 +336,16 @@ function init() {
   });
   window.__LIST_HALLS__ = () => HALLS.map((h) => ({ id: h.id, name: h.name, shortName: h.shortName }));
   window.__SWITCH_HALL__ = (id, opts = {}) => loadHall(id, { updateUrl: false, ...opts });
+  window.__SET_CAMERA__ = (pos, target, fov = 35) => {
+    anim = null;
+    camera.position.set(pos[0], pos[1], pos[2]);
+    controls.target.set(target[0], target[1], target[2]);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    controls.update();
+    if (activeHall) activeHall.updateVisibility(camera.position);
+    requestRender(3);
+  };
 
   // Build menu and initialize from URL params
   renderHallMenu();
