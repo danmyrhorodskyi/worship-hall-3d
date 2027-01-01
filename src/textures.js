@@ -1803,3 +1803,220 @@ export function createHorizonFadeAlphaMap() {
   return tex;
 }
 
+/**
+ * Baked minimalist off-white plaster wall texture for the stencil-portal foyer interior
+ */
+export function createFoyerWallTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(61423);
+
+  // Soft vertical illumination gradient (brighter under ceiling LED, gentler near floor)
+  const vGrad = ctx.createLinearGradient(0, 0, 0, size);
+  vGrad.addColorStop(0.0, '#d8d5ce');
+  vGrad.addColorStop(0.16, '#f2f0eb');
+  vGrad.addColorStop(0.62, '#ebe8e1');
+  vGrad.addColorStop(0.92, '#d5d0c7');
+  vGrad.addColorStop(1.0, '#b9b3a8');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft ceiling-fixture glow wash centered in upper third
+  const glow = ctx.createRadialGradient(size * 0.5, size * 0.24, 14, size * 0.5, size * 0.28, size * 0.56);
+  glow.addColorStop(0.0, 'rgba(255, 251, 240, 0.34)');
+  glow.addColorStop(0.55, 'rgba(255, 248, 232, 0.10)');
+  glow.addColorStop(1.0, 'rgba(255, 248, 232, 0.0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+
+  // Corner ambient occlusion shading along left, right, and top edges
+  const leftAO = ctx.createLinearGradient(0, 0, size * 0.22, 0);
+  leftAO.addColorStop(0.0, 'rgba(54, 48, 42, 0.28)');
+  leftAO.addColorStop(1.0, 'rgba(54, 48, 42, 0.0)');
+  ctx.fillStyle = leftAO;
+  ctx.fillRect(0, 0, size * 0.22, size);
+
+  const rightAO = ctx.createLinearGradient(size, 0, size * 0.78, 0);
+  rightAO.addColorStop(0.0, 'rgba(54, 48, 42, 0.28)');
+  rightAO.addColorStop(1.0, 'rgba(54, 48, 42, 0.0)');
+  ctx.fillStyle = rightAO;
+  ctx.fillRect(size * 0.78, 0, size * 0.22, size);
+
+  const topAO = ctx.createLinearGradient(0, 0, 0, size * 0.14);
+  topAO.addColorStop(0.0, 'rgba(58, 52, 46, 0.24)');
+  topAO.addColorStop(1.0, 'rgba(58, 52, 46, 0.0)');
+  ctx.fillStyle = topAO;
+  ctx.fillRect(0, 0, size, size * 0.14);
+
+  // Fine matte plaster micro-speckle
+  const img = ctx.getImageData(0, 0, size, size);
+  const arr = img.data;
+  for (let i = 0; i < 10000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.5;
+    const v = bright ? 250 : 168;
+    const a = 0.04;
+    const invA = 1 - a;
+    const idx = (y * size + x) * 4;
+    arr[idx] = arr[idx] * invA + v * a;
+    arr[idx + 1] = arr[idx + 1] * invA + v * a;
+    arr[idx + 2] = arr[idx + 2] * invA + (v - 4) * a;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Crisp muted architectural baseboard band along bottom 4%
+  const baseH = Math.round(size * 0.04);
+  ctx.fillStyle = '#8b857c';
+  ctx.fillRect(0, size - baseH, size, baseH);
+  ctx.fillStyle = 'rgba(255, 252, 245, 0.22)';
+  ctx.fillRect(0, size - baseH, size, 2);
+
+  const tex = configureTexture(canvas, 1, 1, true);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Baked warm-stone large-tile floor texture (4x4 grid + perimeter AO) for the stencil-portal foyer
+ */
+export function createFoyerFloorTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(62819);
+
+  ctx.fillStyle = '#a8a196';
+  ctx.fillRect(0, 0, size, size);
+
+  const cols = 4;
+  const rows = 4;
+  const tw = size / cols;
+  const th = size / rows;
+  const gap = 4;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = c * tw;
+      const y = r * th;
+      const d = (rand() - 0.5) * 18;
+      const cr = Math.round(203 + d);
+      const cg = Math.round(197 + d * 0.96);
+      const cb = Math.round(188 + d * 0.92);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.fillRect(x + gap * 0.5, y + gap * 0.5, tw - gap, th - gap);
+
+      // Subtle stone/terrazzo sheen gradient per tile
+      const tg = ctx.createLinearGradient(x, y, x + tw, y + th);
+      tg.addColorStop(0.0, 'rgba(255, 252, 245, 0.08)');
+      tg.addColorStop(1.0, 'rgba(72, 66, 58, 0.06)');
+      ctx.fillStyle = tg;
+      ctx.fillRect(x + gap * 0.5, y + gap * 0.5, tw - gap, th - gap);
+    }
+  }
+
+  // Fine terrazzo aggregate flecks
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const bright = rand() > 0.52;
+    const r = 0.7 + rand() * 1.6;
+    ctx.fillStyle = bright
+      ? `rgba(242, 238, 230, ${0.14 + rand() * 0.16})`
+      : `rgba(116, 108, 98, ${0.12 + rand() * 0.16})`;
+    ctx.fillRect(x, y, r, r);
+  }
+
+  // Crisp subtle grout lines
+  ctx.fillStyle = 'rgba(92, 86, 78, 0.55)';
+  for (let i = 1; i < cols; i++) {
+    ctx.fillRect(i * tw - 1.5, 0, 3, size);
+  }
+  for (let i = 1; i < rows; i++) {
+    ctx.fillRect(0, i * th - 1.5, size, 3);
+  }
+
+  // Soft overhead lobby light pool in center
+  const pool = ctx.createRadialGradient(size * 0.5, size * 0.5, 18, size * 0.5, size * 0.5, size * 0.52);
+  pool.addColorStop(0.0, 'rgba(255, 250, 238, 0.24)');
+  pool.addColorStop(1.0, 'rgba(255, 250, 238, 0.0)');
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft perimeter wall AO around all 4 edges
+  const aoSpan = size * 0.18;
+  const aoStops = [
+    ctx.createLinearGradient(0, 0, aoSpan, 0),
+    ctx.createLinearGradient(size, 0, size - aoSpan, 0),
+    ctx.createLinearGradient(0, 0, 0, aoSpan),
+    ctx.createLinearGradient(0, size, 0, size - aoSpan),
+  ];
+  for (const g of aoStops) {
+    g.addColorStop(0.0, 'rgba(42, 38, 32, 0.34)');
+    g.addColorStop(1.0, 'rgba(42, 38, 32, 0.0)');
+  }
+  ctx.fillStyle = aoStops[0];
+  ctx.fillRect(0, 0, aoSpan, size);
+  ctx.fillStyle = aoStops[1];
+  ctx.fillRect(size - aoSpan, 0, aoSpan, size);
+  ctx.fillStyle = aoStops[2];
+  ctx.fillRect(0, 0, size, aoSpan);
+  ctx.fillStyle = aoStops[3];
+  ctx.fillRect(0, size - aoSpan, size, aoSpan);
+
+  const tex = configureTexture(canvas, 1, 1, true);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
+ * Baked matte off-white ceiling texture with soft central LED wash for the stencil-portal foyer
+ */
+export function createFoyerCeilingTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = createRng(63907);
+
+  ctx.fillStyle = '#eceae4';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle soft perimeter ceiling AO
+  const ao = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.18, size * 0.5, size * 0.5, size * 0.72);
+  ao.addColorStop(0.0, 'rgba(255, 251, 242, 0.34)');
+  ao.addColorStop(0.55, 'rgba(232, 228, 220, 0.05)');
+  ao.addColorStop(1.0, 'rgba(92, 86, 78, 0.28)');
+  ctx.fillStyle = ao;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine matte plaster grain
+  const img = ctx.getImageData(0, 0, size, size);
+  const arr = img.data;
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.floor(rand() * (size - 1));
+    const y = Math.floor(rand() * (size - 1));
+    const bright = rand() > 0.5;
+    const v = bright ? 250 : 184;
+    const a = 0.035;
+    const invA = 1 - a;
+    const idx = (y * size + x) * 4;
+    arr[idx] = arr[idx] * invA + v * a;
+    arr[idx + 1] = arr[idx + 1] * invA + v * a;
+    arr[idx + 2] = arr[idx + 2] * invA + (v - 2) * a;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = configureTexture(canvas, 1, 1, true);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}

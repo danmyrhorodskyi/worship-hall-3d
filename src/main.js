@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-hall2-anim-border-progress';
+const CACHE_VER = '20261231-blinds-portal-foyer';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -190,6 +190,7 @@ function init() {
       alpha: true,
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
+      stencil: true,
     });
   } catch (err) {
     showError(`Ваш браузер не поддерживает WebGL: ${err?.message || err}`);
@@ -322,7 +323,8 @@ function init() {
   const hallSwitcher = document.getElementById('hall-switcher');
   const presetGrid = document.getElementById('camera-preset-grid');
   const sectionWindows = document.getElementById('section-windows');
-  const envModeBtns = document.querySelectorAll('[data-env-mode]');
+  const timeOfDayBtns = document.querySelectorAll('[data-time-of-day]');
+  const btnBlindsToggle = document.getElementById('btn-blinds-toggle');
 
   // Hall 2 independent DMX console references
   const sectionDmx = document.getElementById('section-dmx');
@@ -395,7 +397,8 @@ function init() {
   let activeHall = null;
   let currentPresetKey = 'hero';
   let viewportMode = 'orbit'; // 'orbit' on Камера 1 / 2, 'camera' on Камера 3..N
-  let currentEnvMode = 'day_open';
+  let currentTimeOfDay = 'day';
+  let blindsClosed = false;
   let dmxState = createDefaultDmxState(null);
   let simpleLightState = createDefaultSimpleLightState();
   let screenEnabled = false;
@@ -732,9 +735,14 @@ function init() {
   }
 
   function syncEnvModeButtons() {
-    envModeBtns.forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-env-mode') === currentEnvMode);
+    timeOfDayBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-time-of-day') === currentTimeOfDay);
     });
+    if (btnBlindsToggle) {
+      btnBlindsToggle.classList.toggle('active', blindsClosed);
+      btnBlindsToggle.setAttribute('aria-pressed', String(blindsClosed));
+      btnBlindsToggle.textContent = blindsClosed ? 'Ролеты: опущены' : 'Ролеты: подняты';
+    }
   }
 
   // Independent Lighting UI rendering & synchronization
@@ -1028,7 +1036,8 @@ function init() {
     const hasVideo = Boolean(screenEnabled && screenVideoId && activeHallDef.hasLedScreen);
     const out = activeHallDef.hasDmxConsole
       ? activeHall.applyState({
-          envMode: currentEnvMode,
+          timeOfDay: currentTimeOfDay,
+          blindsClosed,
           screenEnabled: Boolean(screenEnabled && activeHallDef.hasLedScreen),
           screenHasVideo: hasVideo,
           dmxState,
@@ -1524,7 +1533,7 @@ function init() {
 
   function loadHall(
     hallId,
-    { camKey = null, lightKey = null, envKey = null, updateUrl = false } = {}
+    { camKey = null, lightKey = null, envKey = null, blindsKey = null, updateUrl = false } = {}
   ) {
     const nextDef = getHallById(hallId);
     anim = null;
@@ -1613,10 +1622,26 @@ function init() {
     const chosenCam =
       camKey && activeHallDef.cameraPresets[camKey] ? camKey : activeHallDef.defaultPreset;
     currentPresetKey = chosenCam;
-    currentEnvMode =
-      envKey && ['day_open', 'day_blackout', 'night'].includes(envKey) ? envKey : 'day_open';
+    if (envKey === 'day_blackout') {
+      currentTimeOfDay = 'day';
+      blindsClosed = true;
+    } else if (envKey === 'night_blackout') {
+      currentTimeOfDay = 'night';
+      blindsClosed = true;
+    } else if (envKey === 'night') {
+      currentTimeOfDay = 'night';
+      blindsClosed = false;
+    } else {
+      currentTimeOfDay = 'day';
+      blindsClosed = false;
+    }
+    if (blindsKey !== null && blindsKey !== undefined) {
+      const norm = String(blindsKey).toLowerCase();
+      if (['1', 'true', 'closed', 'down'].includes(norm)) blindsClosed = true;
+      else if (['0', 'false', 'open', 'up'].includes(norm)) blindsClosed = false;
+    }
 
-    activeHdriKey = currentEnvMode === 'night' ? 'night' : 'day';
+    activeHdriKey = currentTimeOfDay === 'night' ? 'night' : 'day';
     if (activeHallDef.hasHdri) {
       ensureHdriLoaded('day');
       ensureHdriLoaded('night');
@@ -1674,11 +1699,31 @@ function init() {
     requestRender(3);
   };
   window.__SET_ENV_MODE__ = (mode) => {
-    if (!['day_open', 'day_blackout', 'night'].includes(mode)) return;
-    currentEnvMode = mode;
+    if (mode === 'day') {
+      currentTimeOfDay = 'day';
+    } else if (mode === 'night') {
+      currentTimeOfDay = 'night';
+    } else if (mode === 'day_open') {
+      currentTimeOfDay = 'day';
+      blindsClosed = false;
+    } else if (mode === 'day_blackout') {
+      currentTimeOfDay = 'day';
+      blindsClosed = true;
+    } else if (mode === 'night_blackout') {
+      currentTimeOfDay = 'night';
+      blindsClosed = true;
+    } else {
+      return;
+    }
     syncEnvModeButtons();
     applySceneState({ rebuildShadows: true });
   };
+  window.__SET_BLINDS__ = (closed) => {
+    blindsClosed = Boolean(closed);
+    syncEnvModeButtons();
+    applySceneState({ rebuildShadows: true });
+  };
+  window.__GET_ENV_STATE__ = () => ({ timeOfDay: currentTimeOfDay, blindsClosed });
   window.__SET_FRONT_PRESET__ = (presetId) => setFrontPreset(presetId);
   window.__SET_FRONT_PAR__ = (target, dimmer) => setFrontPar(target, dimmer);
   window.__SET_BACK_PRESET__ = (presetId) => setBackPreset(presetId);
@@ -1752,11 +1797,13 @@ function init() {
   const initialCam = params.get('cam');
   const initialLight = params.get('light') || mapLegacyMoodToKey(params.get('mood'));
   const initialEnv = params.get('env');
+  const initialBlinds = params.get('blinds');
 
   loadHall(initialHallId, {
     camKey: initialCam,
     lightKey: initialLight,
     envKey: initialEnv,
+    blindsKey: initialBlinds,
     updateUrl: false,
   });
 
@@ -1918,16 +1965,24 @@ function init() {
     });
   }
 
-  // Global window environment & blackout blind buttons
-  envModeBtns.forEach((btn) => {
+  // Global time-of-day (day/night) & independent blackout roller blinds toggle
+  timeOfDayBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const mode = btn.getAttribute('data-env-mode');
-      if (!mode) return;
-      currentEnvMode = mode;
+      const tod = btn.getAttribute('data-time-of-day');
+      if (tod !== 'day' && tod !== 'night') return;
+      currentTimeOfDay = tod;
       syncEnvModeButtons();
       applySceneState({ rebuildShadows: true });
     });
   });
+
+  if (btnBlindsToggle) {
+    btnBlindsToggle.addEventListener('click', () => {
+      blindsClosed = !blindsClosed;
+      syncEnvModeButtons();
+      applySceneState({ rebuildShadows: true });
+    });
+  }
 
   // DMX tab & slider listeners (Hall 2)
   dmxTabBtns.forEach((btn) => {

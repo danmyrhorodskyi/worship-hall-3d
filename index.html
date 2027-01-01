@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Архитектурные 3D-модели залов</title>
   <meta name="description" content="Интерактивные 3D-модели архитектурных разрезов залов: выбор зала, ракурсы камеры, сценарии света и переключение элементов." />
-  <link rel="stylesheet" href="./styles.css?v=20261231-hall2-anim-border-progress" />
+  <link rel="stylesheet" href="./styles.css?v=20261231-blinds-portal-foyer" />
 </head>
 <body>
   <main class="viewport-root">
@@ -79,11 +79,11 @@
 
       <section class="panel-section" id="section-windows">
         <h2 class="section-label">Окна и окружение</h2>
-        <div class="preset-grid" id="env-mode-group" role="group" aria-label="Окружение за окнами и роллеты">
-          <button type="button" class="chip active" data-env-mode="day_open">День</button>
-          <button type="button" class="chip" data-env-mode="night">Ночь</button>
-          <button type="button" class="chip chip-full" data-env-mode="day_blackout">День · блэкаут</button>
+        <div class="preset-grid" id="env-mode-group" role="group" aria-label="Время суток">
+          <button type="button" class="chip active" data-time-of-day="day">День</button>
+          <button type="button" class="chip" data-time-of-day="night">Ночь</button>
         </div>
+        <button type="button" id="btn-blinds-toggle" class="chip chip-full" aria-pressed="false">Ролеты: подняты</button>
       </section>
 
       <section class="panel-section" id="section-dmx">
@@ -323,6 +323,6 @@
     <div id="error-banner" class="error-banner hidden" role="alert"></div>
   </main>
 
-  <script type="module" src="./bundle.js?v=20261231-hall2-anim-border-progress"></script>
+  <script type="module" src="./bundle.js?v=20261231-blinds-portal-foyer"></script>
 </body>
 </html>

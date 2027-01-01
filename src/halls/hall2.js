@@ -3,6 +3,9 @@ import {
   createBirchPlywoodTextures,
   createBlackoutBlindTexture,
   createCourtyardPavingTextures,
+  createFoyerCeilingTexture,
+  createFoyerFloorTexture,
+  createFoyerWallTexture,
   createFreeColorBadgeTexture,
   createFreeColorLedFaceTexture,
   createGroundTerrainTextures,
@@ -85,6 +88,9 @@ function buildAuditoriumHallScene() {
   const groundTex = createGroundTerrainTextures();
   const courtyardTex = createCourtyardPavingTextures();
   const horizonFadeAlpha = createHorizonFadeAlphaMap();
+  const foyerWallTex = createFoyerWallTexture();
+  const foyerFloorTex = createFoyerFloorTexture();
+  const foyerCeilTex = createFoyerCeilingTexture();
 
   // Shared PBR materials
   const materials = {
@@ -180,16 +186,75 @@ function buildAuditoriumHallScene() {
       roughness: 0.62,
       metalness: 0.08,
     }),
-    foyerFloor: new THREE.MeshStandardMaterial({
-      color: 0xc8c2b8,
-      roughness: 0.85,
-      metalness: 0.0,
+    foyerPortalMask: new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.FrontSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
     }),
-    foyerWall: new THREE.MeshStandardMaterial({
-      color: 0xecebe7,
-      emissive: 0xfff5e4,
-      emissiveIntensity: 0.22,
-      roughness: 0.9,
+    foyerFloor: new THREE.MeshBasicMaterial({
+      map: foyerFloorTex,
+      color: 0xffffff,
+      stencilWrite: true,
+      stencilWriteMask: 0x00,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFuncMask: 0xff,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
+    }),
+    foyerWall: new THREE.MeshBasicMaterial({
+      map: foyerWallTex,
+      color: 0xffffff,
+      stencilWrite: true,
+      stencilWriteMask: 0x00,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFuncMask: 0xff,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
+    }),
+    foyerCeil: new THREE.MeshBasicMaterial({
+      map: foyerCeilTex,
+      color: 0xffffff,
+      stencilWrite: true,
+      stencilWriteMask: 0x00,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFuncMask: 0xff,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
+    }),
+    foyerTrim: new THREE.MeshBasicMaterial({
+      color: 0x928d84,
+      stencilWrite: true,
+      stencilWriteMask: 0x00,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFuncMask: 0xff,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
+    }),
+    foyerLightPanel: new THREE.MeshBasicMaterial({
+      color: 0xfff9ee,
+      stencilWrite: true,
+      stencilWriteMask: 0x00,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFuncMask: 0xff,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
     }),
     blindCassette: new THREE.MeshStandardMaterial({
       color: 0xeaeae6,
@@ -335,6 +400,8 @@ function buildAuditoriumHallScene() {
     ceilingAttachments,
     rightDynamicWindows,
     leftDynamicWindows,
+    foyerPortalGroup,
+    foyerInteriorGroup,
     blinds,
   } = buildHall2Shell(root, materials);
 
@@ -354,7 +421,7 @@ function buildAuditoriumHallScene() {
   const ledMeta = buildHall2LedScreen(root, materials, rigMeta);
 
   optimizeStaticMeshes(wallNegX, []);
-  optimizeStaticMeshes(wallPosX, []);
+  optimizeStaticMeshes(wallPosX, [foyerPortalGroup, foyerInteriorGroup]);
   optimizeStaticMeshes(wallNegZ, [rightDynamicWindows]);
   optimizeStaticMeshes(wallPosZ, [leftDynamicWindows]);
   optimizeStaticMeshes(roofGroup, []);
@@ -603,12 +670,20 @@ function buildHall2Shell(root, mat) {
     }
 
     const leafW = (width - outerFrameT * 2 - 0.012) / 2;
-    const leafH = height - outerFrameT - 0.01;
+    const leafH = height - outerFrameT;
     const outerStileW = 0.052;
     const innerStileW = 0.042;
     const topRailH = 0.075;
     const kickRailH = 0.14;
     const transomH = 0.036;
+
+    // Center meeting-stile weather gasket preventing sliver gaps between leaves
+    const centerGasket = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, leafH, 0.028),
+      mat.doorFrameDark
+    );
+    centerGasket.position.set(0, leafH / 2, 0.005);
+    group.add(centerGasket);
 
     for (const side of [-1, 1]) {
       const lx = side * (leafW / 2 + 0.004);
@@ -661,22 +736,24 @@ function buildHall2Shell(root, mat) {
       leafGroup.add(glassPane);
 
       const handleX = -side * (leafW / 2 - 0.085);
-      const pull = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.014, handleLen, 12),
-        mat.aluminum
-      );
-      pull.position.set(handleX, handleY, 0.055);
-      leafGroup.add(pull);
-
       const standoffSpan = handleLen * 0.36;
-      for (const sy of [handleY - standoffSpan, handleY + standoffSpan]) {
-        const standoff = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.009, 0.009, 0.052, 8),
+      for (const faceSign of [-1, 1]) {
+        const pull = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.014, 0.014, handleLen, 12),
           mat.aluminum
         );
-        standoff.rotation.x = Math.PI / 2;
-        standoff.position.set(handleX, sy, 0.032);
-        leafGroup.add(standoff);
+        pull.position.set(handleX, handleY, faceSign * 0.055);
+        leafGroup.add(pull);
+
+        for (const sy of [handleY - standoffSpan, handleY + standoffSpan]) {
+          const standoff = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.009, 0.009, 0.052, 8),
+            mat.aluminum
+          );
+          standoff.rotation.x = Math.PI / 2;
+          standoff.position.set(handleX, sy, faceSign * 0.032);
+          leafGroup.add(standoff);
+        }
       }
     }
 
@@ -1276,71 +1353,133 @@ function buildHall2Shell(root, mat) {
   rearGlassDoor.position.set(halfL + 0.14, 0, rMidZ);
   wallPosX.add(rearGlassDoor);
 
-  // Adjacent bright minimalist foyer stub room (2.6m wide x 3.1m tall x 2.0m deep) behind main entrance glass door
-  const fDepth = 2.0;
-  const fWidth = 2.6;
-  const fHeight = 3.1;
-  const fStartX = halfL + T;
+  // Slim dark metal threshold sill plate cleanly finishing the exterior doorway
+  const rearThreshold = new THREE.Mesh(
+    new THREE.BoxGeometry(T, 0.012, rW),
+    mat.doorFrameDark
+  );
+  rearThreshold.position.set(halfL + T / 2, 0.006, rMidZ);
+  rearThreshold.receiveShadow = true;
+  wallPosX.add(rearThreshold);
+
+  // Stencil portal quads strictly inside Door 2's glass panes (facing INTO the hall along -X).
+  // From outside (+X) they are back-face culled so zero foyer pixels ever render externally.
+  const foyerPortalGroup = new THREE.Group();
+  foyerPortalGroup.name = 'Hall2FoyerPortal';
+  foyerPortalGroup.rotation.y = -Math.PI / 2;
+  foyerPortalGroup.position.set(halfL + 0.14, 0, rMidZ);
+  wallPosX.add(foyerPortalGroup);
+
+  {
+    const outerFrameT = 0.055;
+    const leafW = (rW - outerFrameT * 2 - 0.012) / 2;
+    const leafH = rH - outerFrameT;
+    const outerStileW = 0.052;
+    const innerStileW = 0.042;
+    const topRailH = 0.075;
+    const kickRailH = 0.14;
+    const glassW = leafW - outerStileW - innerStileW + 0.01;
+    const glassH = leafH - topRailH - kickRailH + 0.01;
+    const glassCenterY = kickRailH + (leafH - topRailH - kickRailH) / 2;
+
+    for (const side of [-1, 1]) {
+      const lx = side * (leafW / 2 + 0.004) + (side * (innerStileW - outerStileW)) / 2;
+      const maskQuad = new THREE.Mesh(
+        new THREE.PlaneGeometry(glassW, glassH),
+        mat.foyerPortalMask
+      );
+      maskQuad.position.set(lx, glassCenterY, 0.005);
+      maskQuad.renderOrder = 1;
+      maskQuad.castShadow = false;
+      maskQuad.receiveShadow = false;
+      foyerPortalGroup.add(maskQuad);
+    }
+  }
+
+  // Virtual lit foyer room (no exterior shell or foundation) rendered only where stencil == 1
+  const foyerInteriorGroup = new THREE.Group();
+  foyerInteriorGroup.name = 'Hall2FoyerPortalInterior';
+  wallPosX.add(foyerInteriorGroup);
+
+  const fDepth = 2.45;
+  const fWidth = 3.2;
+  const fHeight = 3.2;
+  const fStartX = halfL + 0.15;
+  const fEndX = fStartX + fDepth;
   const fMidX = fStartX + fDepth / 2;
 
-  const foyerFloor = new THREE.Mesh(new THREE.PlaneGeometry(fDepth + 0.24, fWidth), mat.foyerFloor);
-  foyerFloor.rotation.x = -Math.PI / 2;
-  foyerFloor.position.set(fMidX - 0.12, 0.005, rMidZ);
-  foyerFloor.receiveShadow = true;
-  wallPosX.add(foyerFloor);
+  const addFoyerMesh = (mesh) => {
+    mesh.renderOrder = 2;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    foyerInteriorGroup.add(mesh);
+    return mesh;
+  };
 
-  const foyerCeil = new THREE.Mesh(new THREE.PlaneGeometry(fDepth + 0.24, fWidth), mat.foyerWall);
+  const foyerFloor = new THREE.Mesh(new THREE.PlaneGeometry(fDepth, fWidth), mat.foyerFloor);
+  foyerFloor.rotation.x = -Math.PI / 2;
+  foyerFloor.position.set(fMidX, 0.005, rMidZ);
+  addFoyerMesh(foyerFloor);
+
+  const foyerCeil = new THREE.Mesh(new THREE.PlaneGeometry(fDepth, fWidth), mat.foyerCeil);
   foyerCeil.rotation.x = Math.PI / 2;
-  foyerCeil.position.set(fMidX - 0.12, fHeight - 0.02, rMidZ);
-  wallPosX.add(foyerCeil);
+  foyerCeil.position.set(fMidX, fHeight, rMidZ);
+  addFoyerMesh(foyerCeil);
 
   const foyerBack = new THREE.Mesh(new THREE.PlaneGeometry(fWidth, fHeight), mat.foyerWall);
   foyerBack.rotation.y = -Math.PI / 2;
-  foyerBack.position.set(fStartX + fDepth - 0.02, fHeight / 2, rMidZ);
-  wallPosX.add(foyerBack);
+  foyerBack.position.set(fEndX, fHeight / 2, rMidZ);
+  addFoyerMesh(foyerBack);
 
   for (const side of [-1, 1]) {
-    const fSide = new THREE.Mesh(new THREE.PlaneGeometry(fDepth + 0.24, fHeight), mat.foyerWall);
+    const fSide = new THREE.Mesh(new THREE.PlaneGeometry(fDepth, fHeight), mat.foyerWall);
     fSide.rotation.y = side < 0 ? 0 : Math.PI;
-    fSide.position.set(fMidX - 0.12, fHeight / 2, rMidZ + side * (fWidth / 2 - 0.02));
-    wallPosX.add(fSide);
+    fSide.position.set(fMidX, fHeight / 2, rMidZ + side * (fWidth / 2));
+    addFoyerMesh(fSide);
   }
 
-  // Exterior shell wrapping foyer stub + foundation plinth reaching paved courtyard at Y = -0.39
-  const foyerShellBack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.12, fHeight + 0.14, fWidth + 0.24),
-    mat.exteriorShell
+  // Subtle 3D architectural cues inside the foyer for convincing depth & parallax
+  const ledPanelW = 1.1;
+  const ledPanelD = 0.45;
+  const ledFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(ledPanelD + 0.08, 0.018, ledPanelW + 0.08),
+    mat.foyerTrim
   );
-  foyerShellBack.position.set(fStartX + fDepth + 0.06, fHeight / 2, rMidZ);
-  foyerShellBack.castShadow = true;
-  wallPosX.add(foyerShellBack);
+  ledFrame.position.set(fMidX + 0.1, fHeight - 0.01, rMidZ);
+  addFoyerMesh(ledFrame);
 
-  const foyerShellRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(fDepth + 0.24, 0.14, fWidth + 0.24),
-    mat.exteriorShell
+  const ledPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(ledPanelD, ledPanelW),
+    mat.foyerLightPanel
   );
-  foyerShellRoof.position.set(fMidX, fHeight + 0.07, rMidZ);
-  foyerShellRoof.castShadow = true;
-  wallPosX.add(foyerShellRoof);
+  ledPanel.rotation.x = Math.PI / 2;
+  ledPanel.position.set(fMidX + 0.1, fHeight - 0.02, rMidZ);
+  addFoyerMesh(ledPanel);
+
+  // Baseboard trim along back & side walls
+  const baseH = 0.09;
+  const backBase = new THREE.Mesh(new THREE.BoxGeometry(0.02, baseH, fWidth), mat.foyerTrim);
+  backBase.position.set(fEndX - 0.01, baseH / 2 + 0.005, rMidZ);
+  addFoyerMesh(backBase);
 
   for (const side of [-1, 1]) {
-    const fShellSide = new THREE.Mesh(
-      new THREE.BoxGeometry(fDepth + 0.24, fHeight + 0.14, 0.12),
-      mat.exteriorShell
-    );
-    fShellSide.position.set(fMidX, fHeight / 2, rMidZ + side * (fWidth / 2 + 0.06));
-    fShellSide.castShadow = true;
-    wallPosX.add(fShellSide);
+    const sideBase = new THREE.Mesh(new THREE.BoxGeometry(fDepth, baseH, 0.02), mat.foyerTrim);
+    sideBase.position.set(fMidX, baseH / 2 + 0.005, rMidZ + side * (fWidth / 2 - 0.01));
+    addFoyerMesh(sideBase);
   }
 
-  const foyerFoundation = new THREE.Mesh(
-    new THREE.BoxGeometry(fDepth + 0.24, 0.42, fWidth + 0.24),
-    mat.concreteCurb
-  );
-  foyerFoundation.position.set(fMidX, -0.21, rMidZ);
-  foyerFoundation.castShadow = true;
-  foyerFoundation.receiveShadow = true;
-  wallPosX.add(foyerFoundation);
+  // Framed architectural wall niche / doorway trim accent on far back wall
+  const nicheW = 1.12;
+  const nicheH = 2.24;
+  const nicheX = fEndX - 0.016;
+  const nicheTop = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.055, nicheW + 0.11), mat.foyerTrim);
+  nicheTop.position.set(nicheX, nicheH, rMidZ);
+  addFoyerMesh(nicheTop);
+  for (const side of [-1, 1]) {
+    const nicheJamb = new THREE.Mesh(new THREE.BoxGeometry(0.026, nicheH, 0.055), mat.foyerTrim);
+    nicheJamb.position.set(nicheX, nicheH / 2, rMidZ + side * (nicheW / 2 + 0.0275));
+    addFoyerMesh(nicheJamb);
+  }
 
   return {
     wallNegX,
@@ -1351,6 +1490,8 @@ function buildHall2Shell(root, mat) {
     ceilingAttachments,
     rightDynamicWindows,
     leftDynamicWindows,
+    foyerPortalGroup,
+    foyerInteriorGroup,
     blinds,
   };
 }
@@ -2555,13 +2696,20 @@ export const hall2Definition = {
       materials,
       ledMeta,
       applyState({
+        timeOfDay = null,
+        blindsClosed = null,
         envMode = 'day_open',
         screenEnabled = false,
         screenHasVideo = false,
         dmxState = null,
       }) {
-        const isBlackout = envMode === 'day_blackout';
-        const isNight = envMode === 'night';
+        const isNight = timeOfDay
+          ? timeOfDay === 'night'
+          : envMode === 'night' || envMode === 'night_blackout';
+        const isBlindsClosed =
+          typeof blindsClosed === 'boolean'
+            ? blindsClosed
+            : envMode === 'day_blackout' || envMode === 'night_blackout';
 
         const frontPars = dmxState?.frontPars || [0, 0, 0, 0];
         const backLeds = dmxState?.backLeds || BACK_PRESETS[0].leds;
@@ -2604,35 +2752,45 @@ export const hall2Definition = {
         const houseEnergy = houseAudEnergy * 0.65 + houseStageEnergy * 0.35;
         const totalEnergy = Math.min(1, stageEnergy * 0.65 + houseEnergy * 0.75);
 
-        // Smooth ambient exposure / fill blending without global mode lockouts
+        // Smooth ambient exposure / fill blending across all 4 (day/night × blinds) states
         let exposure = 0.96 + houseEnergy * 0.05;
         let envIntensity;
         let backgroundIntensity;
         let hemi;
         let cutawayBase;
 
-        if (envMode === 'day_open') {
+        if (!isNight && !isBlindsClosed) {
+          // Day + Open
           envIntensity = 0.24 + houseEnergy * 0.16;
           backgroundIntensity = 0.94 + houseEnergy * 0.1;
           lights.hemiLight.color.setHex(0xf4f6f8);
           lights.hemiLight.groundColor.setHex(0xc8c4bc);
           hemi = 0.34 + houseEnergy * 0.22;
           cutawayBase = 0.44 + houseEnergy * 0.2;
-        } else if (isBlackout) {
+        } else if (!isNight && isBlindsClosed) {
+          // Day + Blinds Closed
           envIntensity = 0.06 + houseEnergy * 0.11;
-          backgroundIntensity = 0.36;
+          backgroundIntensity = 0.42;
           lights.hemiLight.color.setHex(0xdde4ec);
           lights.hemiLight.groundColor.setHex(0x625f5a);
           hemi = 0.1 + houseEnergy * 0.18;
           cutawayBase = 0.2 + houseEnergy * 0.24;
-        } else {
-          // night
+        } else if (isNight && !isBlindsClosed) {
+          // Night + Open
           envIntensity = 0.07 + houseEnergy * 0.11;
           backgroundIntensity = 0.8;
           lights.hemiLight.color.setHex(0x8aa2c4);
           lights.hemiLight.groundColor.setHex(0x4a505c);
           hemi = 0.1 + houseEnergy * 0.18;
           cutawayBase = 0.22 + houseEnergy * 0.22;
+        } else {
+          // Night + Blinds Closed
+          envIntensity = 0.045 + houseEnergy * 0.11;
+          backgroundIntensity = 0.72;
+          lights.hemiLight.color.setHex(0x788da8);
+          lights.hemiLight.groundColor.setHex(0x3e434d);
+          hemi = 0.065 + houseEnergy * 0.18;
+          cutawayBase = 0.18 + houseEnergy * 0.22;
         }
 
         const parMult = 1.38 - houseEnergy * 0.42;
@@ -2646,7 +2804,7 @@ export const hall2Definition = {
         lights.cutawayFill.intensity = cutawayBase + (1 - totalEnergy) * 0.06;
 
         // Outdoor HDRI-aligned sun / moonlight casting through -Z windows & tall courtyard glass door
-        if (isBlackout) {
+        if (isBlindsClosed) {
           lights.outdoorSun.visible = false;
           lights.outdoorSun.intensity = 0;
         } else if (isNight) {
@@ -2661,24 +2819,30 @@ export const hall2Definition = {
 
         // Dynamic blackout roller blinds (all 14 windows + tall courtyard glass door)
         for (const blind of blinds) {
-          blind.fabricMesh.visible = isBlackout;
-          blind.bottomBar.position.y = isBlackout ? blind.closedBarY : blind.openBarY;
+          blind.fabricMesh.visible = isBlindsClosed;
+          blind.bottomBar.position.y = isBlindsClosed ? blind.closedBarY : blind.openBarY;
           blind.bottomBar.updateMatrix();
         }
 
-        // Foyer interior walls gently dim at night behind the rear entrance glass doors
+        // Stencil-portal foyer interior gently tints for night / closed-blinds / day
         if (isNight) {
-          materials.foyerWall.color.setHex(0xc8ced8);
-          materials.foyerWall.emissive.setHex(0x3a4250);
-          materials.foyerWall.emissiveIntensity = 0.12;
-        } else if (isBlackout) {
-          materials.foyerWall.color.setHex(0xdcded8);
-          materials.foyerWall.emissive.setHex(0xfff4e0);
-          materials.foyerWall.emissiveIntensity = 0.18;
+          materials.foyerWall.color.setHex(0x8892a4);
+          materials.foyerFloor.color.setHex(0x7c8492);
+          materials.foyerCeil.color.setHex(0x96a0b0);
+          materials.foyerTrim.color.setHex(0x5d6470);
+          materials.foyerLightPanel.color.setHex(0xc8baa0);
+        } else if (isBlindsClosed) {
+          materials.foyerWall.color.setHex(0xe2e3de);
+          materials.foyerFloor.color.setHex(0xdcdbd4);
+          materials.foyerCeil.color.setHex(0xe6e6e0);
+          materials.foyerTrim.color.setHex(0x88847c);
+          materials.foyerLightPanel.color.setHex(0xf5ecdc);
         } else {
-          materials.foyerWall.color.setHex(0xf1efe9);
-          materials.foyerWall.emissive.setHex(0xfff7ea);
-          materials.foyerWall.emissiveIntensity = 0.28;
+          materials.foyerWall.color.setHex(0xffffff);
+          materials.foyerFloor.color.setHex(0xffffff);
+          materials.foyerCeil.color.setHex(0xffffff);
+          materials.foyerTrim.color.setHex(0x928d84);
+          materials.foyerLightPanel.color.setHex(0xfff9ee);
         }
 
         // Apply independent house light groups (auditorium & stage)
