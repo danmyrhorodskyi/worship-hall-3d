@@ -1342,4 +1342,18 @@ body {
   border: 1px solid rgba(214, 196, 171, 0.09);
 }
 
+.segmented-2x2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 
+.dmx-slider-row-cct {
+  grid-template-columns: 28px minmax(0, 1fr) 42px;
+}
+
+.dmx-ch-tag.ch-cct {
+  color: #ffd49c;
+}
+
+.dmx-slider.slider-cct {
+  background: linear-gradient(90deg, #ffaa55 0%, #fff1dc 50%, #9ecbff 100%);
+}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Архитектурные 3D-модели залов</title>
   <meta name="description" content="Интерактивные 3D-модели архитектурных разрезов залов: выбор зала, ракурсы камеры, сценарии света и переключение элементов." />
-  <link rel="stylesheet" href="./styles.css?v=20261231-blinds-portal-foyer" />
+  <link rel="stylesheet" href="./styles.css?v=20270101-chamber-upgrade" />
 </head>
 <body>
   <main class="viewport-root">
@@ -196,39 +196,144 @@
         </div>
       </section>
 
-      <section class="panel-section is-hidden" id="section-simple-lights">
+      <section class="panel-section is-hidden" id="section-chamber-lights">
         <h2 class="section-label">Освещение</h2>
-        <div class="simple-light-group">
-          <div class="dmx-sublabel">Сценический (софтбоксы)</div>
-          <div class="preset-grid preset-grid-3" id="simple-stage-presets">
-            <button type="button" class="chip active" data-simple-stage="0">Выкл</button>
-            <button type="button" class="chip" data-simple-stage="0.5">50%</button>
-            <button type="button" class="chip" data-simple-stage="1">100%</button>
+        <div class="segmented segmented-2x2" id="chamber-tab-group" role="tablist" aria-label="Группы освещения камерного зала">
+          <button type="button" class="seg-btn seg-btn-dot active" role="tab" data-chamber-tab="house" aria-selected="true">
+            <span class="tab-dot" id="dot-ch-house" aria-hidden="true"></span><span>Дежурный</span>
+          </button>
+          <button type="button" class="seg-btn seg-btn-dot" role="tab" data-chamber-tab="softbox" aria-selected="false">
+            <span class="tab-dot" id="dot-ch-softbox" aria-hidden="true"></span><span>Софты</span>
+          </button>
+          <button type="button" class="seg-btn seg-btn-dot" role="tab" data-chamber-tab="cross" aria-selected="false">
+            <span class="tab-dot" id="dot-ch-cross" aria-hidden="true"></span><span>Крест</span>
+          </button>
+          <button type="button" class="seg-btn seg-btn-dot" role="tab" data-chamber-tab="led" aria-selected="false">
+            <span class="tab-dot" id="dot-ch-led" aria-hidden="true"></span><span>FreeColor</span>
+          </button>
+        </div>
+
+        <div class="dmx-pane" data-chamber-pane="house">
+          <div class="dmx-sublabel">Дежурный свет (потолок)</div>
+          <div class="preset-grid preset-grid-3" id="ch-house-dim-presets">
+            <button type="button" class="chip" data-ch-house-dim="0">Выкл</button>
+            <button type="button" class="chip" data-ch-house-dim="0.5">50%</button>
+            <button type="button" class="chip active" data-ch-house-dim="1">100%</button>
           </div>
           <label class="dmx-slider-row">
             <span class="dmx-ch-tag">DIM</span>
-            <input type="range" id="slider-simple-stage" class="dmx-slider" min="0" max="100" value="0" />
-            <span id="val-simple-stage" class="dmx-val">0%</span>
+            <input type="range" id="slider-ch-house-dim" class="dmx-slider" min="0" max="100" value="100" />
+            <span id="val-ch-house-dim" class="dmx-val">100%</span>
           </label>
         </div>
 
-        <div class="simple-light-group">
-          <div class="dmx-sublabel">Дежурный (потолок)</div>
-          <div class="preset-grid preset-grid-3" id="simple-house-presets">
-            <button type="button" class="chip active" data-simple-house="0">Выкл</button>
-            <button type="button" class="chip" data-simple-house="0.5">50%</button>
-            <button type="button" class="chip" data-simple-house="1">100%</button>
+        <div class="dmx-pane is-hidden" data-chamber-pane="softbox">
+          <div class="dmx-group">
+            <div class="dmx-group-header">
+              <span class="dmx-sublabel">Группа софтбоксов (Bi-Color)</span>
+            </div>
+            <div class="fixture-selector fixture-selector-3" id="ch-softbox-group-selector" role="group" aria-label="Выбор группы софтбоксов"></div>
+          </div>
+          <div class="dmx-sublabel">Яркость</div>
+          <div class="preset-grid preset-grid-3" id="ch-softbox-dim-presets">
+            <button type="button" class="chip active" data-ch-softbox-dim="0">Выкл</button>
+            <button type="button" class="chip" data-ch-softbox-dim="0.5">50%</button>
+            <button type="button" class="chip" data-ch-softbox-dim="1">100%</button>
           </div>
           <label class="dmx-slider-row">
             <span class="dmx-ch-tag">DIM</span>
-            <input type="range" id="slider-simple-house" class="dmx-slider" min="0" max="100" value="0" />
-            <span id="val-simple-house" class="dmx-val">0%</span>
+            <input type="range" id="slider-ch-softbox-dim" class="dmx-slider" min="0" max="100" value="0" />
+            <span id="val-ch-softbox-dim" class="dmx-val">0%</span>
           </label>
+          <div class="dmx-sublabel">Цветовая температура (CCT)</div>
+          <div class="preset-grid preset-grid-3" id="ch-softbox-cct-presets">
+            <button type="button" class="chip" data-ch-softbox-cct="2700">2700K</button>
+            <button type="button" class="chip active" data-ch-softbox-cct="4500">4500K</button>
+            <button type="button" class="chip" data-ch-softbox-cct="6500">6500K</button>
+          </div>
+          <label class="dmx-slider-row dmx-slider-row-cct">
+            <span class="dmx-ch-tag ch-cct">CCT</span>
+            <input type="range" id="slider-ch-softbox-cct" class="dmx-slider slider-cct" min="2700" max="6500" step="100" value="4500" />
+            <span id="val-ch-softbox-cct" class="dmx-val">4500K</span>
+          </label>
+        </div>
+
+        <div class="dmx-pane is-hidden" data-chamber-pane="cross">
+          <div class="dmx-sublabel">Подсветка креста (RGB)</div>
+          <div class="preset-grid preset-grid-3" id="ch-cross-dim-presets">
+            <button type="button" class="chip active" data-ch-cross-dim="0">Выкл</button>
+            <button type="button" class="chip" data-ch-cross-dim="0.5">50%</button>
+            <button type="button" class="chip" data-ch-cross-dim="1">100%</button>
+          </div>
+          <label class="dmx-slider-row">
+            <span class="dmx-ch-tag">DIM</span>
+            <input type="range" id="slider-ch-cross-dim" class="dmx-slider" min="0" max="100" value="0" />
+            <span id="val-ch-cross-dim" class="dmx-val">0%</span>
+          </label>
+          <div class="dmx-sublabel">Цвет RGB</div>
+          <div class="swatch-grid" id="ch-cross-color-presets" role="group" aria-label="Пресеты цвета подсветки креста"></div>
+          <div class="dmx-sliders">
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag ch-r">R</span>
+              <input type="range" id="slider-ch-cross-r" class="dmx-slider slider-r" min="0" max="255" value="255" />
+              <span id="val-ch-cross-r" class="dmx-val">255</span>
+            </label>
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag ch-g">G</span>
+              <input type="range" id="slider-ch-cross-g" class="dmx-slider slider-g" min="0" max="255" value="241" />
+              <span id="val-ch-cross-g" class="dmx-val">241</span>
+            </label>
+            <label class="dmx-slider-row">
+              <span class="dmx-ch-tag ch-b">B</span>
+              <input type="range" id="slider-ch-cross-b" class="dmx-slider slider-b" min="0" max="255" value="220" />
+              <span id="val-ch-cross-b" class="dmx-val">220</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dmx-pane is-hidden" data-chamber-pane="led">
+          <div class="dmx-sublabel">Статические пресеты</div>
+          <div class="preset-grid" id="ch-led-presets-grid"></div>
+          <div class="dmx-sublabel">Чейзы</div>
+          <div class="preset-grid" id="ch-led-chases-grid"></div>
+          <div class="dmx-group">
+            <div class="dmx-group-header">
+              <span class="dmx-sublabel">Прибор · Free Color RGBW</span>
+            </div>
+            <div class="fixture-selector" id="ch-led-selector" role="group" aria-label="Выбор прибора Free Color"></div>
+            <div class="dmx-sliders">
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag">DIM</span>
+                <input type="range" id="slider-ch-led-dim" class="dmx-slider" min="0" max="100" value="0" />
+                <span id="val-ch-led-dim" class="dmx-val">0%</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-r">R</span>
+                <input type="range" id="slider-ch-led-r" class="dmx-slider slider-r" min="0" max="255" value="0" />
+                <span id="val-ch-led-r" class="dmx-val">0</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-g">G</span>
+                <input type="range" id="slider-ch-led-g" class="dmx-slider slider-g" min="0" max="255" value="0" />
+                <span id="val-ch-led-g" class="dmx-val">0</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-b">B</span>
+                <input type="range" id="slider-ch-led-b" class="dmx-slider slider-b" min="0" max="255" value="0" />
+                <span id="val-ch-led-b" class="dmx-val">0</span>
+              </label>
+              <label class="dmx-slider-row">
+                <span class="dmx-ch-tag ch-w">W</span>
+                <input type="range" id="slider-ch-led-w" class="dmx-slider slider-w" min="0" max="255" value="255" />
+                <span id="val-ch-led-w" class="dmx-val">255</span>
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 
       <section class="panel-section" id="section-led-screen">
-        <h2 class="section-label">LED-экран</h2>
+        <h2 class="section-label" id="screen-section-label">LED-экран</h2>
         <div class="preset-grid" id="screen-power-group" role="group" aria-label="Питание LED-экрана">
           <button type="button" class="chip active" data-screen-power="off">Выкл</button>
           <button type="button" class="chip" data-screen-power="on">Вкл</button>
@@ -323,6 +428,6 @@
     <div id="error-banner" class="error-banner hidden" role="alert"></div>
   </main>
 
-  <script type="module" src="./bundle.js?v=20261231-blinds-portal-foyer"></script>
+  <script type="module" src="./bundle.js?v=20270101-chamber-upgrade"></script>
 </body>
 </html>

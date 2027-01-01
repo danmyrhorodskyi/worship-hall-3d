@@ -17,6 +17,7 @@ import {
   createWalnutPlankTexture,
 } from '../textures.js';
 import { computeCutawayVisibility } from '../utils/cutaway.js';
+import { applyRgbwToColor, buildFreeColorLedParFixture } from '../utils/fixtures.js';
 import { disposeObject3D, optimizeStaticMeshes } from '../utils/optimize.js';
 
 /**
@@ -1902,59 +1903,6 @@ function buildPar64LongNoseFixture(mat, lensMat) {
   return headPivot;
 }
 
-function buildFreeColorLedParFixture(mat, faceMat) {
-  const headPivot = new THREE.Group();
-
-  // Compact matte-black ribbed drum (Free Color P1810 / P543 silhouette, local +Z = front LED face)
-  const drum = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 0.118, 0.125, 18),
-    mat.darkMetal
-  );
-  drum.rotation.x = Math.PI / 2;
-  drum.position.set(0, 0, 0);
-  drum.castShadow = true;
-  headPivot.add(drum);
-
-  // 12 external radial heatsink cooling fins around barrel
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI * 2) / 12;
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.016, 0.11), mat.darkMetal);
-    fin.position.set(Math.cos(a) * 0.122, Math.sin(a) * 0.122, -0.004);
-    fin.rotation.z = a;
-    headPivot.add(fin);
-  }
-
-  // Slightly tapered rear driver housing cap
-  const rearCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.116, 0.095, 0.04, 16),
-    mat.darkMetal
-  );
-  rearCap.rotation.x = Math.PI / 2;
-  rearCap.position.set(0, 0, -0.08);
-  rearCap.castShadow = true;
-  headPivot.add(rearCap);
-
-  // Small white "Free COLOR" side badges on both flanks
-  const badgeGeo = new THREE.PlaneGeometry(0.078, 0.04);
-  for (const side of [-1, 1]) {
-    const badge = new THREE.Mesh(badgeGeo, mat.freeColorBadge);
-    badge.position.set(side * 0.128, 0.018, 0.004);
-    badge.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-    headPivot.add(badge);
-  }
-
-  // Front bezel collar + circular 18-LED TIR lens faceplate (unique material per fixture)
-  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.01, 8, 22), mat.darkMetal);
-  bezel.position.set(0, 0, 0.062);
-  headPivot.add(bezel);
-
-  const ledFace = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), faceMat);
-  ledFace.position.set(0, 0, 0.065);
-  headPivot.add(ledFace);
-
-  return headPivot;
-}
-
 function buildHall2TrussesAndLights(parent, mat, par64LensMats, freeColorFaceMats) {
   const rigGroup = new THREE.Group();
   rigGroup.name = 'Hall2TrussesAndLights';
@@ -2291,20 +2239,6 @@ export const BACK_CHASES = [
 
 const _tmpRgbColor = new THREE.Color();
 
-function applyRgbwToColor(targetColor, r, g, b, w) {
-  const cr = Math.max(0, r) + Math.max(0, w);
-  const cg = Math.max(0, g) + Math.max(0, w) * 0.985;
-  const cb = Math.max(0, b) + Math.max(0, w) * 0.95;
-  const peak = Math.max(cr, cg, cb);
-  if (peak <= 1e-4) {
-    targetColor.setRGB(0, 0, 0, THREE.SRGBColorSpace);
-    return 0;
-  }
-  const inv = peak > 1 ? 1 / peak : 1;
-  targetColor.setRGB(cr * inv, cg * inv, cb * inv, THREE.SRGBColorSpace);
-  return Math.min(1.45, Math.min(1, peak) + Math.max(0, peak - 1) * 0.22);
-}
-
 function buildHall2LightingRig(root, ceilingMeta, rigMeta, ledMeta) {
   const hemiLight = new THREE.HemisphereLight(0xf4f6f8, 0xc4c0b8, 0.34);
   root.add(hemiLight);
@@ -2425,6 +2359,7 @@ export const hall2Definition = {
   iconType: 'auditorium',
   hasWindows: true,
   hasLedScreen: true,
+  screenLabel: 'LED-экран',
   hasHdri: true,
   hasDmxConsole: true,
   frontPresets: FRONT_PRESETS,
@@ -2458,8 +2393,8 @@ export const hall2Definition = {
     section: {
       label: 'Камера 2',
       orbit: true,
-      pos: new THREE.Vector3(3.4, 3.1, 43.5),
-      target: new THREE.Vector3(3.4, 3.1, 0.0),
+      pos: new THREE.Vector3(0.0, 3.2, 43.5),
+      target: new THREE.Vector3(0.0, 3.2, 0.0),
       fov: 28,
     },
     cam1: {

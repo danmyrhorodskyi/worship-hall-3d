@@ -2020,3 +2020,197 @@ export function createFoyerCeilingTexture() {
   tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 }
+
+/**
+ * Seamless acoustic velvet / molton stage backdrop drapery PBR textures (map, bumpMap, roughnessMap)
+ */
+export function createStageCurtainTextures() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext('2d');
+
+  const rand = createRng(91823);
+
+  // Base deep charcoal acoustic velvet/molton
+  ctx.fillStyle = '#1d2023';
+  ctx.fillRect(0, 0, size, size);
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  rctx.fillStyle = 'rgb(224,224,224)';
+  rctx.fillRect(0, 0, size, size);
+
+  // Gentle organic tonal mottling (#171a1d - #262a2f) wrapped seamlessly across edges
+  for (let i = 0; i < 85; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 36 + rand() * 96;
+    const lighter = rand() > 0.48;
+    const col = lighter ? 'rgba(38, 42, 47, 0.22)' : 'rgba(20, 23, 26, 0.24)';
+    const rVal = lighter ? 'rgba(204, 204, 204, 0.16)' : 'rgba(242, 242, 242, 0.18)';
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const x = cx + ox;
+        const y = cy + oy;
+        if (x + r < 0 || x - r > size || y + r < 0 || y - r > size) continue;
+        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(29, 32, 35, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const rg = rctx.createRadialGradient(x, y, 2, x, y, r);
+        rg.addColorStop(0, rVal);
+        rg.addColorStop(1, 'rgba(224, 224, 224, 0)');
+        rctx.fillStyle = rg;
+        rctx.beginPath();
+        rctx.arc(x, y, r, 0, Math.PI * 2);
+        rctx.fill();
+      }
+    }
+  }
+
+  // Subtle vertical woven yarn striations & vertical micro-creases
+  for (let x = 0; x < size; x += 2) {
+    const wave = Math.sin(x * 0.14) * 0.35 + (rand() - 0.5) * 0.85;
+    const bright = wave > 0;
+    ctx.fillStyle = bright
+      ? `rgba(48, 53, 59, ${(0.04 + Math.abs(wave) * 0.08).toFixed(3)})`
+      : `rgba(14, 16, 19, ${(0.05 + Math.abs(wave) * 0.09).toFixed(3)})`;
+    ctx.fillRect(x, 0, 1.5, size);
+
+    const bVal = Math.round(128 + wave * 28);
+    bctx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+    bctx.fillRect(x, 0, 1.5, size);
+  }
+
+  // Fine high-frequency warp/weft & diagonal twill nap grain
+  const cImg = ctx.getImageData(0, 0, size, size);
+  const bImg = bctx.getImageData(0, 0, size, size);
+  const rImg = rctx.getImageData(0, 0, size, size);
+  const cData = cImg.data;
+  const bData = bImg.data;
+  const rData = rImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const weftRow = (y % 4 === 0 ? 1 : -0.6) * 0.5;
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const warpCol = (x % 4 === 0 ? 1 : -0.5) * 0.5;
+      const twill = Math.sin(((x + y) * Math.PI * 2) / 8) * 0.45;
+      const grain = (rand() - 0.5) * 0.9;
+      const weave = warpCol + weftRow + twill * 0.65 + grain * 0.45;
+
+      cData[idx] = Math.max(12, Math.min(54, cData[idx] + weave * 5.2));
+      cData[idx + 1] = Math.max(14, Math.min(58, cData[idx + 1] + weave * 5.5));
+      cData[idx + 2] = Math.max(16, Math.min(62, cData[idx + 2] + weave * 5.8));
+
+      const bv = Math.max(20, Math.min(240, bData[idx] + weave * 34));
+      bData[idx] = bv;
+      bData[idx + 1] = bv;
+      bData[idx + 2] = bv;
+
+      const rv = Math.max(200, Math.min(245, rData[idx] - weave * 14 + grain * 8));
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+    }
+  }
+  ctx.putImageData(cImg, 0, 0);
+  bctx.putImageData(bImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+
+  return {
+    map: configureTexture(colorCanvas, 6, 3, true),
+    bumpMap: configureTexture(bumpCanvas, 6, 3, false),
+    roughnessMap: configureTexture(roughCanvas, 6, 3, false),
+  };
+}
+
+/**
+ * Sleek 16:9 dark matte-charcoal TV standby texture (no modular LED grid)
+ */
+export function createTvStandbyTexture() {
+  const w = 1024;
+  const h = 576;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Deep matte-charcoal OLED-like standby screen
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 36, w * 0.5, h * 0.5, w * 0.64);
+  grad.addColorStop(0, '#1a2029');
+  grad.addColorStop(0.65, '#11151b');
+  grad.addColorStop(1, '#090b0f');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle ambient warm center glow behind play icon
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.42, 10, w * 0.5, h * 0.42, 220);
+  glow.addColorStop(0, 'rgba(214, 152, 92, 0.14)');
+  glow.addColorStop(1, 'rgba(214, 152, 92, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  // Minimalist rounded play-frame icon
+  const fx = w / 2 - 46;
+  const fy = h / 2 - 82;
+  const fw = 92;
+  const fh = 58;
+  const fr = 12;
+  ctx.strokeStyle = 'rgba(214, 152, 92, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(fx + fr, fy);
+  ctx.lineTo(fx + fw - fr, fy);
+  ctx.quadraticCurveTo(fx + fw, fy, fx + fw, fy + fr);
+  ctx.lineTo(fx + fw, fy + fh - fr);
+  ctx.quadraticCurveTo(fx + fw, fy + fh, fx + fw - fr, fy + fh);
+  ctx.lineTo(fx + fr, fy + fh);
+  ctx.quadraticCurveTo(fx, fy + fh, fx, fy + fh - fr);
+  ctx.lineTo(fx, fy + fr);
+  ctx.quadraticCurveTo(fx, fy, fx + fr, fy);
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(232, 186, 138, 0.9)';
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 11, fy + 16);
+  ctx.lineTo(w / 2 + 16, fy + fh / 2);
+  ctx.lineTo(w / 2 - 11, fy + fh - 16);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(240, 236, 230, 0.92)';
+  ctx.font = '600 29px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ТВ 16:9 · Вставьте ссылку YouTube', w / 2, h / 2 + 20);
+
+  ctx.fillStyle = 'rgba(170, 164, 154, 0.72)';
+  ctx.font = '400 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
+  ctx.fillText('Управление в панели справа', w / 2, h / 2 + 56);
+
+  const tex = configureTexture(canvas, 1, 1, true);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+

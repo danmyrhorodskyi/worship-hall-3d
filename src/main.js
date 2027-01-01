@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20261231-blinds-portal-foyer';
+const CACHE_VER = '20270101-chamber-upgrade';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -160,7 +160,36 @@ function createDefaultDmxState(hallDef) {
 function createDefaultSimpleLightState() {
   return {
     stageDimmer: 0.0,
-    houseDimmer: 0.0,
+    houseDimmer: 1.0,
+  };
+}
+
+function createDefaultChamberState(hallDef) {
+  const offLed =
+    (hallDef?.ledPresets || []).find((p) => p.id === 'off') || hallDef?.ledPresets?.[0];
+  const warmCross = hallDef?.crossColorPresets?.[0] || { r: 1.0, g: 0.945, b: 0.863 };
+  return {
+    house: { dimmer: 1.0 },
+    softboxTarget: 'all',
+    softboxes: {
+      stage: { dimmer: 0.0, cct: 4500 },
+      wall: { dimmer: 0.0, cct: 4500 },
+    },
+    cross: {
+      dimmer: 0.0,
+      r: warmCross.r,
+      g: warmCross.g,
+      b: warmCross.b,
+    },
+    ledPreset: offLed?.id || 'off',
+    activeChase: null,
+    chaseStartTime: 0,
+    chaseFrozen: false,
+    chaseFrozenSec: 0,
+    ledTarget: 'all',
+    leds: offLed
+      ? offLed.leds.map((ch) => ({ ...ch }))
+      : Array.from({ length: 4 }, () => ({ dimmer: 0.0, r: 0, g: 0, b: 0, w: 1.0 })),
   };
 }
 
@@ -362,17 +391,51 @@ function init() {
   const sliderHouseB = document.getElementById('slider-house-b');
   const valHouseB = document.getElementById('val-house-b');
 
-  // Hall 1 independent simple lights references
-  const sectionSimpleLights = document.getElementById('section-simple-lights');
-  const simpleStageBtns = document.querySelectorAll('[data-simple-stage]');
-  const sliderSimpleStage = document.getElementById('slider-simple-stage');
-  const valSimpleStage = document.getElementById('val-simple-stage');
-  const simpleHouseBtns = document.querySelectorAll('[data-simple-house]');
-  const sliderSimpleHouse = document.getElementById('slider-simple-house');
-  const valSimpleHouse = document.getElementById('val-simple-house');
+  // Chamber Hall 4-tab lighting console references
+  const sectionChamberLights = document.getElementById('section-chamber-lights');
+  const chamberTabBtns = document.querySelectorAll('[data-chamber-tab]');
+  const chamberPanes = document.querySelectorAll('[data-chamber-pane]');
+  const dotChHouse = document.getElementById('dot-ch-house');
+  const dotChSoftbox = document.getElementById('dot-ch-softbox');
+  const dotChCross = document.getElementById('dot-ch-cross');
+  const dotChLed = document.getElementById('dot-ch-led');
+  const chHouseDimBtns = document.querySelectorAll('[data-ch-house-dim]');
+  const sliderChHouseDim = document.getElementById('slider-ch-house-dim');
+  const valChHouseDim = document.getElementById('val-ch-house-dim');
+  const chSoftboxGroupSelector = document.getElementById('ch-softbox-group-selector');
+  const chSoftboxDimBtns = document.querySelectorAll('[data-ch-softbox-dim]');
+  const sliderChSoftboxDim = document.getElementById('slider-ch-softbox-dim');
+  const valChSoftboxDim = document.getElementById('val-ch-softbox-dim');
+  const chSoftboxCctBtns = document.querySelectorAll('[data-ch-softbox-cct]');
+  const sliderChSoftboxCct = document.getElementById('slider-ch-softbox-cct');
+  const valChSoftboxCct = document.getElementById('val-ch-softbox-cct');
+  const chCrossDimBtns = document.querySelectorAll('[data-ch-cross-dim]');
+  const sliderChCrossDim = document.getElementById('slider-ch-cross-dim');
+  const valChCrossDim = document.getElementById('val-ch-cross-dim');
+  const chCrossColorPresetsGrid = document.getElementById('ch-cross-color-presets');
+  const sliderChCrossR = document.getElementById('slider-ch-cross-r');
+  const valChCrossR = document.getElementById('val-ch-cross-r');
+  const sliderChCrossG = document.getElementById('slider-ch-cross-g');
+  const valChCrossG = document.getElementById('val-ch-cross-g');
+  const sliderChCrossB = document.getElementById('slider-ch-cross-b');
+  const valChCrossB = document.getElementById('val-ch-cross-b');
+  const chLedPresetsGrid = document.getElementById('ch-led-presets-grid');
+  const chLedChasesGrid = document.getElementById('ch-led-chases-grid');
+  const chLedSelector = document.getElementById('ch-led-selector');
+  const sliderChLedDim = document.getElementById('slider-ch-led-dim');
+  const valChLedDim = document.getElementById('val-ch-led-dim');
+  const sliderChLedR = document.getElementById('slider-ch-led-r');
+  const valChLedR = document.getElementById('val-ch-led-r');
+  const sliderChLedG = document.getElementById('slider-ch-led-g');
+  const valChLedG = document.getElementById('val-ch-led-g');
+  const sliderChLedB = document.getElementById('slider-ch-led-b');
+  const valChLedB = document.getElementById('val-ch-led-b');
+  const sliderChLedW = document.getElementById('slider-ch-led-w');
+  const valChLedW = document.getElementById('val-ch-led-w');
 
-  // LED screen & rig controls
+  // LED / TV screen & rig controls
   const sectionLedScreen = document.getElementById('section-led-screen');
+  const screenSectionLabel = document.getElementById('screen-section-label');
   const screenPowerBtns = document.querySelectorAll('[data-screen-power]');
   const screenControls = document.getElementById('screen-controls');
   const ledUrlForm = document.getElementById('led-url-form');
@@ -400,6 +463,7 @@ function init() {
   let currentTimeOfDay = 'day';
   let blindsClosed = false;
   let dmxState = createDefaultDmxState(null);
+  let chamberState = createDefaultChamberState(null);
   let simpleLightState = createDefaultSimpleLightState();
   let screenEnabled = false;
   let screenVideoId = null;
@@ -411,6 +475,8 @@ function init() {
   let btnAnimation = null;
   let dotHouseAud = null;
   let dotHouseStage = null;
+  let dotChSoftStage = null;
+  let dotChSoftWall = null;
   let activeAnimCameraKey = null;
   let activeAnimBtn = null;
   let activeAnimSvg = null;
@@ -487,12 +553,12 @@ function init() {
   }
 
   function isChaseAnimating() {
-    return Boolean(
-      activeHall?.applyChase &&
-        activeHallDef?.hasDmxConsole &&
-        dmxState.activeChase &&
-        !dmxState.chaseFrozen
-    );
+    if (!activeHall?.applyChase) return false;
+    if (activeHallDef?.hasDmxConsole && dmxState.activeChase && !dmxState.chaseFrozen) return true;
+    if (activeHallDef?.hasChamberConsole && chamberState.activeChase && !chamberState.chaseFrozen) {
+      return true;
+    }
+    return false;
   }
 
   // Broadcast camera rig helpers
@@ -629,13 +695,35 @@ function init() {
     }
   }
 
+  const _cssWorldPos = new THREE.Vector3();
+  const _cssWorldQuat = new THREE.Quaternion();
+  const _cssScreenNormal = new THREE.Vector3();
+  const _cssToCam = new THREE.Vector3();
+
   function syncCss3dScreenVisibility() {
     if (!css3dScreenObj) return;
     const ledMeta = activeHall?.ledMeta;
-    const shouldShow =
-      Boolean(screenEnabled && screenVideoId && ledMeta) &&
-      camera.position.x > ledMeta.screenX + 0.05;
-    css3dScreenObj.visible = shouldShow;
+    if (!screenEnabled || !screenVideoId || !ledMeta?.displayMesh) {
+      css3dScreenObj.visible = false;
+      return;
+    }
+    let ancestorsVisible = true;
+    for (let p = ledMeta.displayMesh; p; p = p.parent) {
+      if (!p.visible) {
+        ancestorsVisible = false;
+        break;
+      }
+    }
+    if (!ancestorsVisible) {
+      css3dScreenObj.visible = false;
+      return;
+    }
+    ledMeta.displayMesh.updateWorldMatrix(true, false);
+    ledMeta.displayMesh.getWorldPosition(_cssWorldPos);
+    ledMeta.displayMesh.getWorldQuaternion(_cssWorldQuat);
+    _cssScreenNormal.set(0, 0, 1).applyQuaternion(_cssWorldQuat);
+    _cssToCam.subVectors(camera.position, _cssWorldPos);
+    css3dScreenObj.visible = _cssToCam.dot(_cssScreenNormal) > 0.05;
   }
 
   function ensureCss3dScreen() {
@@ -682,8 +770,16 @@ function init() {
     wrapper.appendChild(iframe);
 
     const obj = new CSS3DObject(wrapper);
-    obj.position.set((ledMeta.screenX + 0.058) * CSS_SCALE, ledMeta.screenCenterY * CSS_SCALE, 0);
-    obj.rotation.y = Math.PI / 2;
+    if (ledMeta.displayMesh) {
+      ledMeta.displayMesh.updateWorldMatrix(true, false);
+      ledMeta.displayMesh.getWorldPosition(_cssWorldPos);
+      ledMeta.displayMesh.getWorldQuaternion(_cssWorldQuat);
+      obj.position.copy(_cssWorldPos).multiplyScalar(CSS_SCALE);
+      obj.quaternion.copy(_cssWorldQuat);
+    } else {
+      obj.position.set((ledMeta.screenX + 0.058) * CSS_SCALE, ledMeta.screenCenterY * CSS_SCALE, 0);
+      obj.rotation.y = Math.PI / 2;
+    }
     const scaleX = (ledMeta.screenW * CSS_SCALE) / 960;
     const scaleY = (ledMeta.screenH * CSS_SCALE) / 540;
     obj.scale.set(scaleX, scaleY, 1);
@@ -760,11 +856,15 @@ function init() {
   function renderDmxControlsForHall() {
     if (!activeHallDef) return;
     const hasDmx = Boolean(activeHallDef.hasDmxConsole);
+    const hasChamber = Boolean(activeHallDef.hasChamberConsole);
     if (sectionDmx) sectionDmx.classList.toggle('is-hidden', !hasDmx);
-    if (sectionSimpleLights) sectionSimpleLights.classList.toggle('is-hidden', hasDmx);
+    if (sectionChamberLights) sectionChamberLights.classList.toggle('is-hidden', !hasChamber);
 
+    if (hasChamber) {
+      renderChamberControlsForHall();
+      return;
+    }
     if (!hasDmx) {
-      syncSimpleLightUI();
       return;
     }
 
@@ -1013,22 +1113,243 @@ function init() {
     });
   }
 
-  function syncSimpleLightUI() {
-    const sVal = Math.round((simpleLightState.stageDimmer ?? 0) * 100);
-    const hVal = Math.round((simpleLightState.houseDimmer ?? 0) * 100);
-    if (sliderSimpleStage) sliderSimpleStage.value = String(sVal);
-    if (valSimpleStage) valSimpleStage.textContent = `${sVal}%`;
-    if (sliderSimpleHouse) sliderSimpleHouse.value = String(hVal);
-    if (valSimpleHouse) valSimpleHouse.textContent = `${hVal}%`;
+  function setChamberTab(tabName) {
+    chamberTabBtns.forEach((btn) => {
+      const active = btn.getAttribute('data-chamber-tab') === tabName;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    chamberPanes.forEach((pane) => {
+      pane.classList.toggle('is-hidden', pane.getAttribute('data-chamber-pane') !== tabName);
+    });
+  }
 
-    simpleStageBtns.forEach((btn) => {
-      const target = parseFloat(btn.getAttribute('data-simple-stage') || '0');
-      btn.classList.toggle('active', Math.abs(simpleLightState.stageDimmer - target) < 0.02);
+  function renderChamberControlsForHall() {
+    if (!activeHallDef?.hasChamberConsole) return;
+
+    if (chSoftboxGroupSelector) {
+      chSoftboxGroupSelector.innerHTML = '';
+      dotChSoftStage = null;
+      dotChSoftWall = null;
+      [
+        { id: 'all', label: 'Все' },
+        { id: 'stage', label: 'Сцена', dotId: 'dot-ch-soft-stage' },
+        { id: 'wall', label: 'Стена', dotId: 'dot-ch-soft-wall' },
+      ].forEach((grp) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = grp.dotId ? 'fixture-chip fixture-chip-dot' : 'fixture-chip';
+        btn.setAttribute('data-ch-softbox-target', grp.id);
+        if (grp.dotId) {
+          const dot = document.createElement('span');
+          dot.className = 'tab-dot';
+          dot.id = grp.dotId;
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+          const lbl = document.createElement('span');
+          lbl.textContent = grp.label;
+          btn.appendChild(lbl);
+          if (grp.id === 'stage') dotChSoftStage = dot;
+          if (grp.id === 'wall') dotChSoftWall = dot;
+        } else {
+          btn.textContent = grp.label;
+        }
+        btn.addEventListener('click', () => {
+          chamberState.softboxTarget = grp.id;
+          syncChamberUI();
+        });
+        chSoftboxGroupSelector.appendChild(btn);
+      });
+    }
+
+    if (chCrossColorPresetsGrid) {
+      chCrossColorPresetsGrid.innerHTML = '';
+      (activeHallDef.crossColorPresets || []).forEach((preset) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch-btn';
+        btn.setAttribute('data-ch-cross-color', preset.id);
+        btn.innerHTML =
+          `<span class="swatch-dot" style="background:${rgbToCssHex(preset.r, preset.g, preset.b)}"></span>` +
+          `<span>${preset.label}</span>`;
+        btn.addEventListener('click', () => {
+          setChamberCross({ r: preset.r, g: preset.g, b: preset.b });
+        });
+        chCrossColorPresetsGrid.appendChild(btn);
+      });
+    }
+
+    if (chLedPresetsGrid) {
+      chLedPresetsGrid.innerHTML = '';
+      (activeHallDef.ledPresets || []).forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.setAttribute('data-ch-led-preset', p.id);
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => setChamberLedPreset(p.id));
+        chLedPresetsGrid.appendChild(btn);
+      });
+    }
+
+    if (chLedChasesGrid) {
+      chLedChasesGrid.innerHTML = '';
+      (activeHallDef.ledChases || []).forEach((ch) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip chip-anim';
+        btn.setAttribute('data-ch-led-chase', ch.id);
+        btn.textContent = ch.label;
+        btn.addEventListener('click', () => setChamberLedChase(ch.id));
+        chLedChasesGrid.appendChild(btn);
+      });
+    }
+
+    if (chLedSelector) {
+      chLedSelector.innerHTML = '';
+      [
+        { tgt: 'all', label: 'Все' },
+        { tgt: 0, label: 'ВЛ' },
+        { tgt: 1, label: 'ВП' },
+        { tgt: 2, label: 'НЛ' },
+        { tgt: 3, label: 'НП' },
+      ].forEach(({ tgt, label }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fixture-chip';
+        btn.setAttribute('data-ch-led-target', String(tgt));
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+          chamberState.ledTarget = tgt;
+          syncChamberUI();
+        });
+        chLedSelector.appendChild(btn);
+      });
+    }
+
+    syncChamberUI();
+  }
+
+  function syncChamberUI() {
+    if (!activeHallDef?.hasChamberConsole) return;
+
+    const houseDim = chamberState.house?.dimmer ?? 1.0;
+    const houseOn = houseDim > 0.002;
+    const stageSb = chamberState.softboxes.stage;
+    const wallSb = chamberState.softboxes.wall;
+    const sbStageOn = (stageSb.dimmer ?? 0) > 0.002;
+    const sbWallOn = (wallSb.dimmer ?? 0) > 0.002;
+    const sbOn = sbStageOn || sbWallOn;
+    const cr = chamberState.cross;
+    const crossOn = (cr.dimmer ?? 0) > 0.002 && (cr.r ?? 0) + (cr.g ?? 0) + (cr.b ?? 0) > 0.003;
+    const ledOn =
+      Boolean(chamberState.activeChase) ||
+      chamberState.leds.some(
+        (ch) =>
+          (ch.dimmer ?? 0) > 0.002 &&
+          (ch.r ?? 0) + (ch.g ?? 0) + (ch.b ?? 0) + (ch.w ?? 0) > 0.002
+      );
+
+    if (dotChHouse) dotChHouse.classList.toggle('is-on', houseOn);
+    if (dotChSoftbox) dotChSoftbox.classList.toggle('is-on', sbOn);
+    if (dotChSoftStage) dotChSoftStage.classList.toggle('is-on', sbStageOn);
+    if (dotChSoftWall) dotChSoftWall.classList.toggle('is-on', sbWallOn);
+    if (dotChCross) dotChCross.classList.toggle('is-on', crossOn);
+    if (dotChLed) dotChLed.classList.toggle('is-on', ledOn);
+
+    // Duty light (house)
+    const hVal = Math.round(houseDim * 100);
+    if (sliderChHouseDim) sliderChHouseDim.value = String(hVal);
+    if (valChHouseDim) valChHouseDim.textContent = `${hVal}%`;
+    chHouseDimBtns.forEach((btn) => {
+      const target = parseFloat(btn.getAttribute('data-ch-house-dim') || '0');
+      btn.classList.toggle('active', Math.abs(houseDim - target) < 0.02);
     });
-    simpleHouseBtns.forEach((btn) => {
-      const target = parseFloat(btn.getAttribute('data-simple-house') || '0');
-      btn.classList.toggle('active', Math.abs(simpleLightState.houseDimmer - target) < 0.02);
+
+    // Bi-color softboxes
+    const sbTgt = chamberState.softboxTarget || 'all';
+    chSoftboxGroupSelector?.querySelectorAll('[data-ch-softbox-target]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-ch-softbox-target') === sbTgt);
     });
+    const sbGroups = sbTgt === 'all' ? [stageSb, wallSb] : [chamberState.softboxes[sbTgt] || stageSb];
+    const sbDispDim =
+      sbTgt === 'all' ? ((stageSb.dimmer ?? 0) + (wallSb.dimmer ?? 0)) / 2 : (sbGroups[0].dimmer ?? 0);
+    const sbDispCct =
+      sbTgt === 'all'
+        ? Math.round(((stageSb.cct ?? 4500) + (wallSb.cct ?? 4500)) / 200) * 100
+        : Math.round(sbGroups[0].cct ?? 4500);
+    const sbDimPct = Math.round(sbDispDim * 100);
+    if (sliderChSoftboxDim) sliderChSoftboxDim.value = String(sbDimPct);
+    if (valChSoftboxDim) valChSoftboxDim.textContent = `${sbDimPct}%`;
+    if (sliderChSoftboxCct) sliderChSoftboxCct.value = String(sbDispCct);
+    if (valChSoftboxCct) valChSoftboxCct.textContent = `${sbDispCct}K`;
+    chSoftboxDimBtns.forEach((btn) => {
+      const target = parseFloat(btn.getAttribute('data-ch-softbox-dim') || '0');
+      btn.classList.toggle('active', sbGroups.every((g) => Math.abs((g.dimmer ?? 0) - target) < 0.02));
+    });
+    chSoftboxCctBtns.forEach((btn) => {
+      const target = parseFloat(btn.getAttribute('data-ch-softbox-cct') || '4500');
+      btn.classList.toggle('active', sbGroups.every((g) => Math.abs((g.cct ?? 4500) - target) < 60));
+    });
+
+    // Cross RGB backlight
+    const cDimPct = Math.round((cr.dimmer ?? 0) * 100);
+    const cR = Math.round((cr.r ?? 1) * 255);
+    const cG = Math.round((cr.g ?? 0.945) * 255);
+    const cB = Math.round((cr.b ?? 0.863) * 255);
+    if (sliderChCrossDim) sliderChCrossDim.value = String(cDimPct);
+    if (valChCrossDim) valChCrossDim.textContent = `${cDimPct}%`;
+    if (sliderChCrossR) sliderChCrossR.value = String(cR);
+    if (valChCrossR) valChCrossR.textContent = String(cR);
+    if (sliderChCrossG) sliderChCrossG.value = String(cG);
+    if (valChCrossG) valChCrossG.textContent = String(cG);
+    if (sliderChCrossB) sliderChCrossB.value = String(cB);
+    if (valChCrossB) valChCrossB.textContent = String(cB);
+    chCrossDimBtns.forEach((btn) => {
+      const target = parseFloat(btn.getAttribute('data-ch-cross-dim') || '0');
+      btn.classList.toggle('active', Math.abs((cr.dimmer ?? 0) - target) < 0.02);
+    });
+    chCrossColorPresetsGrid?.querySelectorAll('[data-ch-cross-color]').forEach((btn) => {
+      const id = btn.getAttribute('data-ch-cross-color');
+      const p = (activeHallDef.crossColorPresets || []).find((x) => x.id === id);
+      const match =
+        p &&
+        Math.abs(p.r - cr.r) < 0.015 &&
+        Math.abs(p.g - cr.g) < 0.015 &&
+        Math.abs(p.b - cr.b) < 0.015;
+      btn.classList.toggle('active', Boolean(match));
+    });
+
+    // 4 Free Color RGBW LEDs
+    chLedPresetsGrid?.querySelectorAll('[data-ch-led-preset]').forEach((b) => {
+      b.classList.toggle(
+        'active',
+        !chamberState.activeChase && b.getAttribute('data-ch-led-preset') === chamberState.ledPreset
+      );
+    });
+    chLedChasesGrid?.querySelectorAll('[data-ch-led-chase]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-ch-led-chase') === chamberState.activeChase);
+    });
+    chLedSelector?.querySelectorAll('[data-ch-led-target]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-ch-led-target') === String(chamberState.ledTarget));
+    });
+    const lIdx = chamberState.ledTarget === 'all' ? 0 : chamberState.ledTarget;
+    const lCh = chamberState.leds[lIdx] || { dimmer: 0, r: 0, g: 0, b: 0, w: 1 };
+    const lDim = Math.round((lCh.dimmer ?? 0) * 100);
+    const lR = Math.round((lCh.r ?? 0) * 255);
+    const lG = Math.round((lCh.g ?? 0) * 255);
+    const lB = Math.round((lCh.b ?? 0) * 255);
+    const lW = Math.round((lCh.w ?? 0) * 255);
+    if (sliderChLedDim) sliderChLedDim.value = String(lDim);
+    if (valChLedDim) valChLedDim.textContent = `${lDim}%`;
+    if (sliderChLedR) sliderChLedR.value = String(lR);
+    if (valChLedR) valChLedR.textContent = String(lR);
+    if (sliderChLedG) sliderChLedG.value = String(lG);
+    if (valChLedG) valChLedG.textContent = String(lG);
+    if (sliderChLedB) sliderChLedB.value = String(lB);
+    if (valChLedB) valChLedB.textContent = String(lB);
+    if (sliderChLedW) sliderChLedW.value = String(lW);
+    if (valChLedW) valChLedW.textContent = String(lW);
   }
 
   function applySceneState({ rebuildShadows = true } = {}) {
@@ -1042,10 +1363,16 @@ function init() {
           screenHasVideo: hasVideo,
           dmxState,
         })
-      : activeHall.applyState({
-          stageDimmer: simpleLightState.stageDimmer,
-          houseDimmer: simpleLightState.houseDimmer,
-        });
+      : activeHallDef.hasChamberConsole
+        ? activeHall.applyState({
+            chamberState,
+            screenEnabled: Boolean(screenEnabled && activeHallDef.hasLedScreen),
+            screenHasVideo: hasVideo,
+          })
+        : activeHall.applyState({
+            stageDimmer: simpleLightState.stageDimmer,
+            houseDimmer: simpleLightState.houseDimmer,
+          });
 
     if (out) {
       renderer.toneMappingExposure = out.exposure;
@@ -1063,6 +1390,15 @@ function init() {
         ? dmxState.chaseFrozenSec
         : (performance.now() - dmxState.chaseStartTime) / 1000;
       activeHall.applyChase(dmxState.activeChase, timeSec);
+    } else if (
+      chamberState.activeChase &&
+      activeHall.applyChase &&
+      activeHallDef.hasChamberConsole
+    ) {
+      const timeSec = chamberState.chaseFrozen
+        ? chamberState.chaseFrozenSec
+        : (performance.now() - chamberState.chaseStartTime) / 1000;
+      activeHall.applyChase(chamberState.activeChase, timeSec);
     }
 
     ensureCss3dScreen();
@@ -1171,14 +1507,111 @@ function init() {
     applySceneState({ rebuildShadows: false });
   }
 
+  function setChamberHouse(patch) {
+    if (patch.dimmer !== undefined) {
+      chamberState.house.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+    }
+    syncChamberUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setChamberSoftbox(patch, explicitTarget = null) {
+    const tgt = explicitTarget || chamberState.softboxTarget || 'all';
+    const applyPatch = (grp) => {
+      if (patch.dimmer !== undefined) grp.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+      if (patch.cct !== undefined) grp.cct = THREE.MathUtils.clamp(patch.cct, 2700, 6500);
+    };
+    if (tgt === 'all') {
+      applyPatch(chamberState.softboxes.stage);
+      applyPatch(chamberState.softboxes.wall);
+    } else if (tgt === 'stage' || tgt === 'wall') {
+      applyPatch(chamberState.softboxes[tgt]);
+    }
+    syncChamberUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setChamberCross(patch) {
+    if (patch.dimmer !== undefined) {
+      chamberState.cross.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+    }
+    if (patch.r !== undefined) chamberState.cross.r = THREE.MathUtils.clamp(patch.r, 0, 1);
+    if (patch.g !== undefined) chamberState.cross.g = THREE.MathUtils.clamp(patch.g, 0, 1);
+    if (patch.b !== undefined) chamberState.cross.b = THREE.MathUtils.clamp(patch.b, 0, 1);
+    syncChamberUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setChamberLedPreset(presetId) {
+    const p = (activeHallDef?.ledPresets || []).find((x) => x.id === presetId);
+    if (!p) return;
+    chamberState.ledPreset = p.id;
+    chamberState.activeChase = null;
+    chamberState.chaseFrozen = false;
+    chamberState.leds = p.leds.map((ch) => ({ ...ch }));
+    syncChamberUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setChamberLedChase(chaseId, frozen = false, fixedTimeSec = null) {
+    if (!chaseId) {
+      chamberState.activeChase = null;
+      chamberState.chaseFrozen = false;
+      syncChamberUI();
+      applySceneState({ rebuildShadows: false });
+      return;
+    }
+    if (chamberState.activeChase === chaseId && !frozen && fixedTimeSec === null) {
+      chamberState.activeChase = null;
+      chamberState.chaseFrozen = false;
+      syncChamberUI();
+      applySceneState({ rebuildShadows: false });
+      return;
+    }
+    chamberState.ledPreset = null;
+    chamberState.activeChase = chaseId;
+    chamberState.chaseFrozen = Boolean(frozen);
+    chamberState.chaseFrozenSec = fixedTimeSec !== null ? fixedTimeSec : 0;
+    chamberState.chaseStartTime =
+      fixedTimeSec !== null ? performance.now() - fixedTimeSec * 1000 : performance.now();
+    syncChamberUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
+  function setChamberLed(target, patch) {
+    chamberState.ledPreset = null;
+    chamberState.activeChase = null;
+    chamberState.chaseFrozen = false;
+    const applyPatch = (ch) => {
+      if (patch.dimmer !== undefined) ch.dimmer = THREE.MathUtils.clamp(patch.dimmer, 0, 1);
+      if (patch.r !== undefined) ch.r = THREE.MathUtils.clamp(patch.r, 0, 1);
+      if (patch.g !== undefined) ch.g = THREE.MathUtils.clamp(patch.g, 0, 1);
+      if (patch.b !== undefined) ch.b = THREE.MathUtils.clamp(patch.b, 0, 1);
+      if (patch.w !== undefined) ch.w = THREE.MathUtils.clamp(patch.w, 0, 1);
+    };
+    if (target === 'all') {
+      chamberState.leds.forEach(applyPatch);
+    } else {
+      const idx = Math.max(0, Math.min(3, Number(target)));
+      applyPatch(chamberState.leds[idx]);
+    }
+    syncChamberUI();
+    applySceneState({ rebuildShadows: false });
+  }
+
   function setSimpleLight(patch) {
     if (patch.stageDimmer !== undefined) {
-      simpleLightState.stageDimmer = THREE.MathUtils.clamp(patch.stageDimmer, 0, 1);
+      const v = THREE.MathUtils.clamp(patch.stageDimmer, 0, 1);
+      simpleLightState.stageDimmer = v;
+      chamberState.softboxes.stage.dimmer = v;
+      chamberState.softboxes.wall.dimmer = v;
     }
     if (patch.houseDimmer !== undefined) {
-      simpleLightState.houseDimmer = THREE.MathUtils.clamp(patch.houseDimmer, 0, 1);
+      const v = THREE.MathUtils.clamp(patch.houseDimmer, 0, 1);
+      simpleLightState.houseDimmer = v;
+      chamberState.house.dimmer = v;
     }
-    syncSimpleLightUI();
+    if (activeHallDef?.hasChamberConsole) syncChamberUI();
     applySceneState({ rebuildShadows: false });
   }
 
@@ -1573,6 +2006,9 @@ function init() {
     if (sectionLedScreen) {
       sectionLedScreen.classList.toggle('is-hidden', !activeHallDef.hasLedScreen);
     }
+    if (screenSectionLabel) {
+      screenSectionLabel.textContent = activeHallDef.screenLabel || 'LED-экран';
+    }
 
     screenEnabled = false;
     screenVideoId = null;
@@ -1583,12 +2019,14 @@ function init() {
     setUrlStatus('');
 
     dmxState = createDefaultDmxState(activeHallDef);
+    chamberState = createDefaultChamberState(activeHallDef);
     simpleLightState = createDefaultSimpleLightState();
 
     // Backward-compatible one-time URL ?light= seed mapped to independent block dimmers
     if (lightKey === 'house') {
       dmxState.house.aud.dimmer = 1.0;
       dmxState.house.stage.dimmer = 1.0;
+      chamberState.house.dimmer = 1.0;
       simpleLightState = { stageDimmer: 0.0, houseDimmer: 1.0 };
     } else if (lightKey === 'stage') {
       const whiteBack =
@@ -1600,6 +2038,10 @@ function init() {
       if (whiteBack) dmxState.backLeds = whiteBack.leds.map((ch) => ({ ...ch }));
       dmxState.house.aud.dimmer = 0.0;
       dmxState.house.stage.dimmer = 0.0;
+      chamberState.house.dimmer = 0.0;
+      chamberState.softboxes.stage.dimmer = 1.0;
+      chamberState.softboxes.wall.dimmer = 1.0;
+      chamberState.cross.dimmer = 1.0;
       simpleLightState = { stageDimmer: 1.0, houseDimmer: 0.0 };
     } else if (lightKey === 'both') {
       const whiteBack =
@@ -1611,12 +2053,18 @@ function init() {
       if (whiteBack) dmxState.backLeds = whiteBack.leds.map((ch) => ({ ...ch }));
       dmxState.house.aud.dimmer = 0.85;
       dmxState.house.stage.dimmer = 0.85;
+      chamberState.house.dimmer = 0.85;
+      chamberState.softboxes.stage.dimmer = 1.0;
+      chamberState.softboxes.wall.dimmer = 1.0;
+      chamberState.cross.dimmer = 1.0;
       simpleLightState = { stageDimmer: 1.0, houseDimmer: 0.85 };
     }
 
     renderDmxControlsForHall();
     if (activeHallDef.hasDmxConsole) {
       setDmxTab(lightKey === 'stage' ? 'front' : 'house');
+    } else if (activeHallDef.hasChamberConsole) {
+      setChamberTab(lightKey === 'stage' ? 'softbox' : 'house');
     }
 
     const chosenCam =
@@ -1732,12 +2180,22 @@ function init() {
   window.__SET_BACK_LED__ = (target, patch) => setBackLed(target, patch);
   window.__SET_HOUSE_LIGHT__ = (patch, target = null) => setHouseLight(patch, target);
   window.__SET_SIMPLE_LIGHT__ = (patch) => setSimpleLight(patch);
+  window.__SET_CHAMBER_HOUSE__ = (patch) => setChamberHouse(patch);
+  window.__SET_CHAMBER_SOFTBOX__ = (patch, target = null) => setChamberSoftbox(patch, target);
+  window.__SET_CHAMBER_CROSS__ = (patch) => setChamberCross(patch);
+  window.__SET_CHAMBER_LED_PRESET__ = (presetId) => setChamberLedPreset(presetId);
+  window.__SET_CHAMBER_LED_CHASE__ = (chaseId, frozen = false, timeSec = 0.8) =>
+    setChamberLedChase(chaseId, frozen, timeSec);
+  window.__SET_CHAMBER_LED__ = (target, patch) => setChamberLed(target, patch);
+  window.__GET_CHAMBER_STATE__ = () => JSON.parse(JSON.stringify(chamberState));
   window.__GET_CUTAWAY_STATE__ = () =>
     activeHall?.getCutawayState ? activeHall.getCutawayState() : null;
   window.__GET_DMX_STATE__ = () =>
     activeHallDef?.hasDmxConsole
       ? JSON.parse(JSON.stringify(dmxState))
-      : { ...simpleLightState };
+      : activeHallDef?.hasChamberConsole
+        ? JSON.parse(JSON.stringify(chamberState))
+        : { ...simpleLightState };
   window.__SET_SCREEN__ = (enabled, urlOrId = '') => {
     screenEnabled = Boolean(enabled);
     if (!screenEnabled) {
@@ -2027,27 +2485,73 @@ function init() {
   bindHouseSlider(sliderHouseG, 'g', 255);
   bindHouseSlider(sliderHouseB, 'b', 255);
 
-  // Simple lights listeners (Hall 1)
-  simpleStageBtns.forEach((btn) => {
+  // Chamber Hall 4-tab lighting console listeners
+  chamberTabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      setSimpleLight({ stageDimmer: parseFloat(btn.getAttribute('data-simple-stage') || '0') });
+      const tab = btn.getAttribute('data-chamber-tab');
+      if (tab) setChamberTab(tab);
     });
   });
-  if (sliderSimpleStage) {
-    sliderSimpleStage.addEventListener('input', () => {
-      setSimpleLight({ stageDimmer: Number(sliderSimpleStage.value) / 100 });
-    });
-  }
-  simpleHouseBtns.forEach((btn) => {
+
+  chHouseDimBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      setSimpleLight({ houseDimmer: parseFloat(btn.getAttribute('data-simple-house') || '0') });
+      setChamberHouse({ dimmer: parseFloat(btn.getAttribute('data-ch-house-dim') || '0') });
     });
   });
-  if (sliderSimpleHouse) {
-    sliderSimpleHouse.addEventListener('input', () => {
-      setSimpleLight({ houseDimmer: Number(sliderSimpleHouse.value) / 100 });
+  if (sliderChHouseDim) {
+    sliderChHouseDim.addEventListener('input', () => {
+      setChamberHouse({ dimmer: Number(sliderChHouseDim.value) / 100 });
     });
   }
+
+  chSoftboxDimBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setChamberSoftbox({ dimmer: parseFloat(btn.getAttribute('data-ch-softbox-dim') || '0') });
+    });
+  });
+  if (sliderChSoftboxDim) {
+    sliderChSoftboxDim.addEventListener('input', () => {
+      setChamberSoftbox({ dimmer: Number(sliderChSoftboxDim.value) / 100 });
+    });
+  }
+  chSoftboxCctBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setChamberSoftbox({ cct: parseFloat(btn.getAttribute('data-ch-softbox-cct') || '4500') });
+    });
+  });
+  if (sliderChSoftboxCct) {
+    sliderChSoftboxCct.addEventListener('input', () => {
+      setChamberSoftbox({ cct: Number(sliderChSoftboxCct.value) });
+    });
+  }
+
+  chCrossDimBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setChamberCross({ dimmer: parseFloat(btn.getAttribute('data-ch-cross-dim') || '0') });
+    });
+  });
+  const bindChCrossSlider = (el, key, scale) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      setChamberCross({ [key]: Number(el.value) / scale });
+    });
+  };
+  bindChCrossSlider(sliderChCrossDim, 'dimmer', 100);
+  bindChCrossSlider(sliderChCrossR, 'r', 255);
+  bindChCrossSlider(sliderChCrossG, 'g', 255);
+  bindChCrossSlider(sliderChCrossB, 'b', 255);
+
+  const bindChLedSlider = (el, key, scale) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      setChamberLed(chamberState.ledTarget, { [key]: Number(el.value) / scale });
+    });
+  };
+  bindChLedSlider(sliderChLedDim, 'dimmer', 100);
+  bindChLedSlider(sliderChLedR, 'r', 255);
+  bindChLedSlider(sliderChLedG, 'g', 255);
+  bindChLedSlider(sliderChLedB, 'b', 255);
+  bindChLedSlider(sliderChLedW, 'w', 255);
 
   // LED screen power & YouTube URL controls
   screenPowerBtns.forEach((btn) => {
@@ -2179,7 +2683,11 @@ function init() {
 
     const chaseActive = isChaseAnimating();
     if (chaseActive) {
-      activeHall.applyChase(dmxState.activeChase, (now - dmxState.chaseStartTime) / 1000);
+      if (activeHallDef?.hasDmxConsole && dmxState.activeChase) {
+        activeHall.applyChase(dmxState.activeChase, (now - dmxState.chaseStartTime) / 1000);
+      } else if (activeHallDef?.hasChamberConsole && chamberState.activeChase) {
+        activeHall.applyChase(chamberState.activeChase, (now - chamberState.chaseStartTime) / 1000);
+      }
     }
 
     prevCamPos.copy(camera.position);
