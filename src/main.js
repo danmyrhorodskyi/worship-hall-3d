@@ -7,7 +7,7 @@ import { HALLS, getHallById } from './halls/index.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20270101-chamber-upgrade';
+const CACHE_VER = '20270102-chamber-booth-rows';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
