@@ -2214,3 +2214,557 @@ export function createTvStandbyTexture() {
   return tex;
 }
 
+/**
+ * Procedural 3D booth screen & console deck textures for Chamber Hall FOH booth:
+ * freeshow, lighting, atem, multiview, ytmusic (512x288) and x32 (768x512).
+ */
+export function createBoothScreenTextures() {
+  function makeTex(w, h, draw) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    draw(ctx, w, h);
+    const tex = configureTexture(canvas, 1, 1, true);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  // 1. FreeShow
+  const freeshow = makeTex(512, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#191923';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top bar
+    ctx.fillStyle = '#12121a';
+    ctx.fillRect(0, 0, w, 24);
+    ctx.fillStyle = '#f0008c';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('FreeShow', 10, 16);
+    ['Проект', 'Песни', 'Фоны', 'Вывод'].forEach((lbl, i) => {
+      ctx.fillStyle = i === 1 ? '#ffffff' : '#8a8aa0';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(lbl, 86 + i * 48, 15);
+    });
+
+    // Left show list
+    ctx.fillStyle = '#20202d';
+    ctx.fillRect(0, 24, 108, h - 24);
+    const shows = ['Добро пожаловать', 'Ты — наш Господь', 'Благодать Твоя', 'Псалом 22', 'Фоны'];
+    shows.forEach((s, i) => {
+      ctx.fillStyle = i === 1 ? '#362140' : 'transparent';
+      ctx.fillRect(4, 34 + i * 28, 100, 22);
+      if (i === 1) {
+        ctx.fillStyle = '#f0008c';
+        ctx.fillRect(4, 34 + i * 28, 3, 22);
+      }
+      ctx.fillStyle = i === 1 ? '#fff' : '#b4b4c8';
+      ctx.font = '9px sans-serif';
+      ctx.fillText(s, 12, 48 + i * 28);
+    });
+
+    // Center lyric slide grid
+    const colors = ['#2b3b55', '#4b2545', '#2a4a43', '#493622', '#263052', '#3d2554'];
+    const labels = ['ТИТУЛ', 'КУПЛЕТ 1', 'ПРИПЕВ', 'КУПЛЕТ 2', 'БРИДЖ', 'ФИНАЛ'];
+    for (let i = 0; i < 6; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const sx = 120 + col * 116;
+      const sy = 36 + row * 78;
+      ctx.fillStyle = colors[i];
+      roundRect(ctx, sx, sy, 108, 66, 5);
+      ctx.fill();
+      if (i === 2) {
+        ctx.strokeStyle = '#f0008c';
+        ctx.lineWidth = 3;
+        roundRect(ctx, sx, sy, 108, 66, 5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(sx, sy, 108, 14);
+      ctx.fillStyle = '#ffd1ea';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.fillText(labels[i], sx + 6, sy + 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.font = '9px sans-serif';
+      ctx.fillText('Ты достоин славы', sx + 10, sy + 36);
+      ctx.fillText('и хвалы вовек', sx + 10, sy + 49);
+    }
+
+    // Right live output
+    ctx.fillStyle = '#12121a';
+    ctx.fillRect(356, 24, 156, h - 24);
+    ctx.fillStyle = '#ff4eb3';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillText('LIVE OUTPUT', 368, 42);
+    const outG = ctx.createLinearGradient(366, 50, 502, 128);
+    outG.addColorStop(0, '#301438');
+    outG.addColorStop(1, '#123047');
+    ctx.fillStyle = outG;
+    roundRect(ctx, 366, 50, 136, 78, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#f0008c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ТЫ ДОСТОИН', 434, 86);
+    ctx.fillText('СЛАВЫ И ХВАЛЫ', 434, 101);
+    ctx.textAlign = 'left';
+
+    // Clear buttons
+    ['ВСЁ', 'ФОН', 'ТЕКСТ'].forEach((lbl, i) => {
+      ctx.fillStyle = i === 0 ? '#7c2348' : '#2a2a3b';
+      roundRect(ctx, 366 + i * 47, 140, 42, 22, 4);
+      ctx.fill();
+      ctx.fillStyle = '#f5d7e8';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.fillText(lbl, 376 + i * 47, 154);
+    });
+  });
+
+  // 2. Lighting & Softboxes controller
+  const lighting = makeTex(512, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#13161c';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1c202a';
+    ctx.fillRect(0, 0, w, 24);
+    ctx.fillStyle = '#ffb870';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('LIGHTKEY · DMX CONSOLE', 10, 16);
+
+    // Top scene cue pads
+    const pads = [
+      ['ЗАЛ', '#6b7280'],
+      ['ПОКЛОН.', '#6d28d9'],
+      ['ПРОПОВ.', '#d97706'],
+      ['ЗАКАТ', '#c2410c'],
+      ['ВОЛНА', '#0284c7'],
+      ['BLACKOUT', '#991b1b'],
+    ];
+    pads.forEach(([lbl, col], i) => {
+      const px = 12 + i * 54;
+      ctx.fillStyle = col;
+      roundRect(ctx, px, 34, 48, 34, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 7.5px sans-serif';
+      ctx.fillText(lbl, px + 5, 54);
+    });
+
+    // Stage visualizer box top-right
+    ctx.fillStyle = '#0d1016';
+    roundRect(ctx, 346, 34, 154, 74, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#2d3545';
+    ctx.stroke();
+    ctx.fillStyle = '#f59e0b';
+    [372, 412, 452, 482].forEach((cx) => {
+      ctx.beginPath();
+      ctx.arc(cx, 54, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    const ledCols = ['#3b82f6', '#a855f7', '#a855f7', '#3b82f6'];
+    [368, 396, 444, 472].forEach((cx, i) => {
+      ctx.fillStyle = ledCols[i];
+      ctx.beginPath();
+      ctx.arc(cx, 84, 7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(417, 74, 6, 20);
+    ctx.fillRect(411, 80, 18, 5);
+
+    // Fader bank
+    const faders = [
+      { lbl: 'ДЕЖ', lvl: 0.9, col: '#f8fafc' },
+      { lbl: 'СЦЕН', lvl: 0.72, col: '#ffcf91' },
+      { lbl: 'СТЕН', lvl: 0.55, col: '#bfe0ff' },
+      { lbl: 'КРЕСТ', lvl: 0.8, col: '#ffb870' },
+      { lbl: 'ВЛ', lvl: 0.88, col: '#3b82f6' },
+      { lbl: 'ВП', lvl: 0.88, col: '#a855f7' },
+      { lbl: 'НЛ', lvl: 0.76, col: '#a855f7' },
+      { lbl: 'НП', lvl: 0.76, col: '#3b82f6' },
+    ];
+    faders.forEach((f, i) => {
+      const fx = 22 + i * 58;
+      ctx.fillStyle = '#1b202b';
+      roundRect(ctx, fx, 118, 48, 154, 5);
+      ctx.fill();
+      ctx.fillStyle = '#0c0f14';
+      ctx.fillRect(fx + 21, 132, 6, 108);
+      const fillH = Math.round(f.lvl * 108);
+      ctx.fillStyle = f.col;
+      ctx.fillRect(fx + 21, 240 - fillH, 6, fillH);
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(fx + 11, 234 - fillH, 26, 12);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 8.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(f.lbl, fx + 24, 260);
+      ctx.textAlign = 'left';
+    });
+  });
+
+  // 3. ATEM Software Control + OBS Split
+  const atem = makeTex(512, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#1a1c20';
+    ctx.fillRect(0, 0, w, h);
+
+    // Left half: ATEM Software Control
+    ctx.fillStyle = '#25282e';
+    ctx.fillRect(0, 0, 262, h);
+    ctx.fillStyle = '#121417';
+    ctx.fillRect(0, 0, 262, 22);
+    ctx.fillStyle = '#e5e7eb';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('ATEM Software Control', 8, 15);
+
+    ctx.fillStyle = '#ef4444';
+    ctx.font = 'bold 8.5px sans-serif';
+    ctx.fillText('PROGRAM', 10, 42);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i === 0 ? '#dc2626' : '#3a3e46';
+      roundRect(ctx, 10 + i * 32, 50, 28, 30, 3);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillText(String(i + 1), 21 + i * 32, 68);
+    }
+
+    ctx.fillStyle = '#22c55e';
+    ctx.font = 'bold 8.5px sans-serif';
+    ctx.fillText('PREVIEW', 10, 104);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i === 1 ? '#16a34a' : '#3a3e46';
+      roundRect(ctx, 10 + i * 32, 112, 28, 30, 3);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillText(String(i + 1), 21 + i * 32, 130);
+    }
+
+    // CUT / AUTO + T-Bar
+    ctx.fillStyle = '#52525b';
+    roundRect(ctx, 10, 168, 72, 36, 4);
+    ctx.fill();
+    roundRect(ctx, 90, 168, 72, 36, 4);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('CUT', 33, 190);
+    ctx.fillText('AUTO', 108, 190);
+
+    // T-Bar slot
+    ctx.fillStyle = '#111216';
+    roundRect(ctx, 212, 46, 28, 174, 4);
+    ctx.fill();
+    ctx.fillStyle = '#d4d4d8';
+    roundRect(ctx, 206, 152, 40, 18, 3);
+    ctx.fill();
+
+    // Right half: OBS Studio
+    ctx.fillStyle = '#1c1f26';
+    ctx.fillRect(264, 0, 248, h);
+    ctx.fillStyle = '#111318';
+    ctx.fillRect(264, 0, 248, 22);
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('OBS Studio · Stream / Rec', 274, 15);
+
+    // Mini OBS preview
+    ctx.fillStyle = '#0c0d10';
+    ctx.fillRect(274, 30, 226, 114);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(298, 52, 178, 70);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(383, 62, 8, 42);
+    ctx.fillRect(374, 72, 26, 7);
+
+    // Audio mixer bars
+    ctx.fillStyle = '#252932';
+    ctx.fillRect(274, 154, 128, 122);
+    [0.72, 0.45, 0.6].forEach((lvl, i) => {
+      const y = 172 + i * 32;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '8px sans-serif';
+      ctx.fillText(['X32 Main', 'YT Music', 'Mic Hall'][i], 282, y);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(282, y + 6, 108, 8);
+      ctx.fillStyle = i === 0 ? '#22c55e' : '#10b981';
+      ctx.fillRect(282, y + 6, Math.round(lvl * 108), 8);
+    });
+
+    // Stream / Record buttons
+    ctx.fillStyle = '#dc2626';
+    roundRect(ctx, 412, 158, 90, 28, 4);
+    ctx.fill();
+    ctx.fillStyle = '#991b1b';
+    roundRect(ctx, 412, 194, 90, 28, 4);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillText('● LIVE 00:42', 420, 175);
+    ctx.fillText('● REC  00:42', 420, 211);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '8px sans-serif';
+    ctx.fillText('6000 kbps · 60fps', 414, 240);
+  });
+
+  // 4. ATEM Multiview 2+8 grid
+  const multiview = makeTex(512, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#0b0c0e';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top PREVIEW (green border) & PROGRAM (red border)
+    const drawTile = (x, y, tw, th, label, borderCol, bgA, bgB, hasMeters = true) => {
+      const g = ctx.createLinearGradient(x, y, x + tw, y + th);
+      g.addColorStop(0, bgA);
+      g.addColorStop(1, bgB);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, tw, th);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = borderCol === '#3f3f46' ? 1.5 : 3;
+      ctx.strokeRect(x + 1, y + 1, tw - 2, th - 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.68)';
+      ctx.fillRect(x + tw * 0.25, y + th - 20, tw * 0.5, 16);
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${th > 90 ? 11 : 8}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x + tw / 2, y + th - 8);
+      ctx.textAlign = 'left';
+      if (hasMeters) {
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(x + 6, y + th * 0.45, 4, th * 0.35);
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(x + 6, y + th * 0.32, 4, th * 0.13);
+      }
+    };
+
+    drawTile(6, 6, 246, 134, 'PREVIEW · CAM 2', '#22c55e', '#1e293b', '#0f172a');
+    drawTile(260, 6, 246, 134, 'PROGRAM · CAM 1', '#ef4444', '#2e241b', '#14171a');
+
+    // Bottom 2x4 tiles
+    const tiles = [
+      ['CAM 1', '#ef4444', '#2e241b', '#14171a'],
+      ['CAM 2', '#22c55e', '#1e293b', '#0f172a'],
+      ['CAM 3', '#3f3f46', '#1f2933', '#111827'],
+      ['CAM 4', '#3f3f46', '#281f2d', '#14101a'],
+      ['FREESHOW', '#3f3f46', '#3d153e', '#162447'],
+      ['YT MUSIC', '#3f3f46', '#3d1212', '#171717'],
+      ['BARS', '#3f3f46', '#1d4ed8', '#be185d'],
+      ['BLACK', '#3f3f46', '#050505', '#000000'],
+    ];
+    tiles.forEach(([lbl, brd, c1, c2], i) => {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const tx = 6 + col * 126;
+      const ty = 148 + row * 68;
+      drawTile(tx, ty, 122, 62, lbl, brd, c1, c2, i < 6);
+    });
+  });
+
+  // 5. YouTube Music
+  const ytmusic = makeTex(512, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#070707';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top bar
+    ctx.fillStyle = '#ff0000';
+    ctx.beginPath();
+    ctx.arc(20, 18, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('Music', 34, 22);
+    ctx.fillStyle = '#1f1f1f';
+    roundRect(ctx, 130, 8, 220, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = '#737373';
+    ctx.font = '9px sans-serif';
+    ctx.fillText('Поиск треков и плейлистов…', 144, 21);
+
+    // Album artwork left
+    const artG = ctx.createLinearGradient(28, 46, 226, 226);
+    artG.addColorStop(0, '#991b1b');
+    artG.addColorStop(0.5, '#7e22ce');
+    artG.addColorStop(1, '#1d4ed8');
+    ctx.fillStyle = artG;
+    roundRect(ctx, 28, 46, 186, 182, 8);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('WORSHIP', 121, 130);
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('AMBIENT PAD', 121, 150);
+    ctx.textAlign = 'left';
+
+    // Queue right
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('ДАЛЕЕ В ОЧЕРЕДИ', 240, 58);
+    const tracks = [
+      '01 · Warm Pad (Key C)',
+      '02 · Свет Твоей Любви',
+      '03 · Тихий Вечер · Piano',
+      '04 · Благодать (Acoustic)',
+      '05 · Молитва · Ambient',
+    ];
+    tracks.forEach((t, i) => {
+      ctx.fillStyle = i === 0 ? '#1f1f1f' : 'transparent';
+      roundRect(ctx, 236, 68 + i * 32, 254, 26, 4);
+      ctx.fill();
+      ctx.fillStyle = i === 0 ? '#ffffff' : '#a3a3a3';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(t, 246, 85 + i * 32);
+    });
+
+    // Bottom player bar
+    ctx.fillStyle = '#181818';
+    ctx.fillRect(0, 242, w, 46);
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(0, 242, 184, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(256, 266, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(252, 260, 3, 12);
+    ctx.fillRect(257, 260, 3, 12);
+    ctx.fillStyle = '#d4d4d4';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('Warm Pad (Key C) · Worship Instrumental', 16, 268);
+  });
+
+  // 6. Behringer X32 Top Control Deck
+  const x32 = makeTex(768, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#252930';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle upper control section background
+    ctx.fillStyle = '#1d2026';
+    ctx.fillRect(10, 10, w - 20, 210);
+
+    // Center 7" TFT display
+    ctx.fillStyle = '#0a0f18';
+    roundRect(ctx, 290, 24, 188, 134, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(298, 32, 172, 16);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillText('BEHRINGER X32 · CH 01 LEAD', 304, 43);
+    // EQ grid + curve
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1;
+    for (let gx = 304; gx <= 464; gx += 32) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 56);
+      ctx.lineTo(gx, 142);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(302, 118);
+    ctx.quadraticCurveTo(335, 110, 368, 92);
+    ctx.quadraticCurveTo(405, 76, 438, 100);
+    ctx.quadraticCurveTo(454, 108, 468, 86);
+    ctx.stroke();
+
+    // Left EQ / Dynamics rotary encoder matrix
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 6; c++) {
+        ctx.fillStyle = '#3f4550';
+        ctx.beginPath();
+        ctx.arc(38 + c * 40, 48 + r * 48, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(38 + c * 40, 48 + r * 48, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Right meter bridge / scenes
+    for (let m = 0; m < 8; m++) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(500 + m * 30, 36, 10, 96);
+      const mh = 26 + ((m * 17) % 58);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(500 + m * 30, 132 - mh, 10, mh);
+      if (mh > 60) {
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(500 + m * 30, 132 - mh, 10, mh - 56);
+      }
+    }
+
+    // Bottom fader deck: 16 input channels (left) + 9 bus/master (right)
+    const scribbleCols = [
+      '#0284c7', '#0284c7', '#0891b2', '#059669',
+      '#d97706', '#d97706', '#ca8a04', '#dc2626',
+    ];
+    for (let i = 0; i < 16; i++) {
+      const cx = 14 + i * 28;
+      // LCD scribble strip
+      ctx.fillStyle = scribbleCols[i % scribbleCols.length];
+      roundRect(ctx, cx, 240, 24, 24, 3);
+      ctx.fill();
+      ctx.fillStyle = i % 5 === 0 ? '#ef4444' : '#334155';
+      ctx.fillRect(cx + 3, 272, 18, 12);
+      // Fader track
+      ctx.fillStyle = '#0f1115';
+      ctx.fillRect(cx + 10, 294, 4, 184);
+      // Tick marks
+      ctx.fillStyle = '#64748b';
+      for (let t = 0; t < 10; t++) {
+        ctx.fillRect(cx + 3, 304 + t * 18, 5, 1.5);
+      }
+    }
+
+    for (let i = 0; i < 9; i++) {
+      const cx = 486 + i * 30;
+      ctx.fillStyle = i === 8 ? '#eab308' : '#0ea5e9';
+      roundRect(ctx, cx, 240, 25, 24, 3);
+      ctx.fill();
+      ctx.fillStyle = i === 8 ? '#f59e0b' : '#334155';
+      ctx.fillRect(cx + 3, 272, 19, 12);
+      ctx.fillStyle = '#0f1115';
+      ctx.fillRect(cx + 10, 294, 5, 184);
+      ctx.fillStyle = '#64748b';
+      for (let t = 0; t < 10; t++) {
+        ctx.fillRect(cx + 3, 304 + t * 18, 5, 1.5);
+      }
+    }
+
+    // Center divider strip label
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('X32', 460, 224);
+  });
+
+  return { freeshow, lighting, atem, multiview, ytmusic, x32 };
+}
+
+

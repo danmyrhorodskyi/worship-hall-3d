@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Архитектурные 3D-модели залов</title>
   <meta name="description" content="Интерактивные 3D-модели архитектурных разрезов залов: выбор зала, ракурсы камеры, сценарии света и переключение элементов." />
-  <link rel="stylesheet" href="./styles.css?v=20270102-chamber-booth-rows" />
+  <link rel="stylesheet" href="./styles.css?v=20270102-chamber-booth-apps" />
 </head>
 <body>
   <main class="viewport-root">
@@ -425,9 +425,27 @@
       </div>
     </footer>
 
+    <div id="booth-hover-tooltip" class="booth-hover-tooltip is-hidden" aria-hidden="true"></div>
+
+    <div id="booth-station-dock" class="booth-station-dock is-hidden" role="region" aria-label="Рабочие места пульта (Booth)"></div>
+
+    <div id="booth-app-overlay" class="booth-app-overlay is-hidden" role="dialog" aria-modal="true" aria-label="Рабочее место Booth">
+      <div class="booth-app-window">
+        <header class="booth-app-header">
+          <div class="booth-app-heading">
+            <h2 id="booth-app-title" class="booth-app-title">Пульт</h2>
+            <p id="booth-app-subtitle" class="booth-app-subtitle"></p>
+          </div>
+          <div id="booth-app-switcher" class="booth-app-switcher" role="tablist" aria-label="Переключение рабочих мест"></div>
+          <button type="button" id="booth-app-close" class="booth-app-close" title="Закрыть и вернуться в 3D (Esc)" aria-label="Закрыть">✕</button>
+        </header>
+        <div id="booth-app-body" class="booth-app-body"></div>
+      </div>
+    </div>
+
     <div id="error-banner" class="error-banner hidden" role="alert"></div>
   </main>
 
-  <script type="module" src="./bundle.js?v=20270102-chamber-booth-rows"></script>
+  <script type="module" src="./bundle.js?v=20270102-chamber-booth-apps"></script>
 </body>
 </html>

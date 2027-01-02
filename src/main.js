@@ -4,10 +4,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { HALLS, getHallById } from './halls/index.js';
+import { BOOTH_STATIONS, createBoothController } from './booth/boothApps.js';
 
 const CSS_SCALE = 100;
 const CUT_FADE_MS = 380;
-const CACHE_VER = '20270102-chamber-booth-rows';
+const CACHE_VER = '20270102-chamber-booth-apps';
 const HDRI_URLS = {
   day: `./assets/hdri/day.hdr?v=${CACHE_VER}`,
   night: `./assets/hdri/night.hdr?v=${CACHE_VER}`,
@@ -454,22 +455,30 @@ function init() {
   const btnReset = document.getElementById('btn-reset');
   const btnTogglePanel = document.getElementById('btn-toggle-panel');
   const controlPanel = document.getElementById('control-panel');
+  const boothHoverTooltip = document.getElementById('booth-hover-tooltip');
+  const boothStationDock = document.getElementById('booth-station-dock');
 
   // Shared controller state
   let activeHallDef = null;
   let activeHall = null;
   let currentPresetKey = 'hero';
-  let viewportMode = 'orbit'; // 'orbit' on Камера 1 / 2, 'camera' on Камера 3..N
+  let viewportMode = 'orbit'; // 'orbit' on Камера 1 / 2 / Booth, 'camera' on Камера 3..N
   let currentTimeOfDay = 'day';
   let blindsClosed = false;
   let dmxState = createDefaultDmxState(null);
   let chamberState = createDefaultChamberState(null);
   let simpleLightState = createDefaultSimpleLightState();
   let screenEnabled = false;
+  let freeshowActive = false;
   let screenVideoId = null;
   let screenStartSeconds = 0;
   let screenIsPlaying = true;
   let screenIsMuted = true;
+  let boothController = null;
+  let hoveredBoothStation = null;
+  const boothRaycaster = new THREE.Raycaster();
+  const boothRayNdc = new THREE.Vector2();
+  let boothPointerDown = null;
   let css3dScreenObj = null;
   let css3dIframe = null;
   let btnAnimation = null;
@@ -570,15 +579,63 @@ function init() {
     if (rigFovVal) rigFovVal.textContent = `${fovRounded}°`;
   }
 
+  function hideBoothHover() {
+    if (hoveredBoothStation) {
+      hoveredBoothStation = null;
+      activeHall?.setBoothHover?.(null);
+      requestRender(2);
+    }
+    if (boothHoverTooltip) boothHoverTooltip.classList.add('is-hidden');
+    if (viewportMode !== 'camera') canvas.style.cursor = '';
+  }
+
+  function renderBoothDock() {
+    if (!boothStationDock) return;
+    boothStationDock.innerHTML = '';
+    const lbl = document.createElement('span');
+    lbl.className = 'booth-dock-label';
+    lbl.textContent = 'Пульт:';
+    boothStationDock.appendChild(lbl);
+    BOOTH_STATIONS.forEach((st) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'booth-dock-btn';
+      btn.style.setProperty('--st-accent', st.accent);
+      btn.dataset.boothDock = st.id;
+      btn.innerHTML = `<span class="booth-dock-dot"></span><span>${st.shortLabel}</span>`;
+      btn.addEventListener('click', () => boothController?.openStation(st.id));
+      boothStationDock.appendChild(btn);
+    });
+  }
+
+  function pickBoothStation(clientX, clientY) {
+    if (!activeHall?.boothInteractiveGroup || !activeHallDef?.hasBooth) return null;
+    if (boothController?.isOpen()) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    boothRayNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    boothRayNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    boothRaycaster.setFromCamera(boothRayNdc, camera);
+    const hits = boothRaycaster.intersectObject(activeHall.boothInteractiveGroup, true);
+    for (const hit of hits) {
+      const sid = hit.object?.userData?.boothStation;
+      if (sid) return sid;
+    }
+    return null;
+  }
+
   function syncViewportModeUI() {
     const inCameraMode = viewportMode === 'camera' && !reel.active;
+    const inBoothView = Boolean(activeHallDef?.hasBooth && currentPresetKey === 'booth' && !reel.active);
     const showMask = viewportMode === 'camera' || reel.active;
+    const modalOpen = Boolean(boothController?.isOpen());
 
-    controls.enabled = !inCameraMode && !reel.active;
+    controls.enabled = !inCameraMode && !reel.active && !modalOpen;
     canvas.classList.toggle('is-camera-mode', inCameraMode);
     if (aspectMaskOverlay) aspectMaskOverlay.classList.toggle('is-hidden', !showMask);
     if (cameraRigDock) cameraRigDock.classList.toggle('is-hidden', !inCameraMode);
-    if (hudFooter) hudFooter.classList.toggle('is-hidden', inCameraMode || reel.active);
+    if (boothStationDock) boothStationDock.classList.toggle('is-hidden', !inBoothView || modalOpen);
+    if (hudFooter) hudFooter.classList.toggle('is-hidden', inCameraMode || reel.active || inBoothView);
     syncRigFovUI();
   }
 
@@ -1350,6 +1407,7 @@ function init() {
     if (valChLedB) valChLedB.textContent = String(lB);
     if (sliderChLedW) sliderChLedW.value = String(lW);
     if (valChLedW) valChLedW.textContent = String(lW);
+    boothController?.syncLighting();
   }
 
   function applySceneState({ rebuildShadows = true } = {}) {
@@ -1368,6 +1426,7 @@ function init() {
             chamberState,
             screenEnabled: Boolean(screenEnabled && activeHallDef.hasLedScreen),
             screenHasVideo: hasVideo,
+            freeshowActive: Boolean(freeshowActive && !hasVideo),
           })
         : activeHall.applyState({
             stageDimmer: simpleLightState.stageDimmer,
@@ -1931,7 +1990,8 @@ function init() {
     Object.entries(activeHallDef.cameraPresets).forEach(([key, preset]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = !reel.active && key === activeKey ? 'chip active' : 'chip';
+      const baseCls = preset.isBooth ? 'chip chip-booth' : 'chip';
+      btn.className = !reel.active && key === activeKey ? `${baseCls} active` : baseCls;
       btn.setAttribute('data-camera', key);
       btn.textContent = preset.label;
       btn.addEventListener('click', () => {
@@ -1975,6 +2035,9 @@ function init() {
     stopReel();
     clearAnimCameraProgress();
     destroyCss3dScreen();
+    boothController?.resetForHallSwitch();
+    hideBoothHover();
+    freeshowActive = false;
 
     if (activeHall) {
       activeHall.dispose();
@@ -2011,6 +2074,7 @@ function init() {
     }
 
     screenEnabled = false;
+    freeshowActive = false;
     screenVideoId = null;
     screenStartSeconds = 0;
     screenIsPlaying = true;
@@ -2247,6 +2311,41 @@ function init() {
   };
   window.__GET_CAM_POS__ = () => camera.position.toArray();
 
+  // Initialize interactive FOH Booth workstation controller & dock
+  boothController = createBoothController({
+    getChamberState: () => chamberState,
+    setChamberHouse,
+    setChamberSoftbox,
+    setChamberCross,
+    setChamberLedPreset,
+    setChamberLedChase,
+    setChamberLed,
+    onFreeshowOutput(active, renderFn) {
+      if (active && renderFn && activeHall?.tvFreeshowCanvas) {
+        renderFn(activeHall.tvFreeshowCanvas);
+        activeHall.markFreeshowTvUpdated?.();
+        freeshowActive = true;
+        screenEnabled = true;
+        screenVideoId = null;
+        setUrlStatus('FreeShow: вывод на ТВ', 'ok');
+      } else {
+        freeshowActive = false;
+        if (!screenVideoId) setUrlStatus('');
+      }
+      applySceneState({ rebuildShadows: false });
+    },
+    onJumpToCamera(camKey) {
+      if (activeHallDef?.cameraPresets?.[camKey]) {
+        flyToPreset(camKey);
+      }
+    },
+    onOpenChange(isOpen) {
+      if (isOpen) hideBoothHover();
+      syncViewportModeUI();
+    },
+  });
+  renderBoothDock();
+
   // Build hall menu & initialize from URL params
   renderHallMenu();
 
@@ -2290,6 +2389,10 @@ function init() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (boothController?.isOpen()) {
+        boothController.close();
+        return;
+      }
       setMenuOpen(false);
     }
   });
@@ -2312,9 +2415,14 @@ function init() {
     if (viewportMode === 'orbit') requestRender(2);
   });
 
-  // Broadcast camera pan/tilt drag & optical zoom wheel listeners
+  // Broadcast camera pan/tilt drag & 3D booth click-to-open listeners
   canvas.addEventListener('pointerdown', (e) => {
-    if (viewportMode !== 'camera' || reel.active || e.button !== 0) return;
+    if (e.button === 0 && !boothController?.isOpen()) {
+      boothPointerDown = { x: e.clientX, y: e.clientY, button: e.button };
+    }
+    if (viewportMode !== 'camera' || reel.active || e.button !== 0 || boothController?.isOpen()) {
+      return;
+    }
     anim = null;
     isRigDragging = true;
     rigDragLastX = e.clientX;
@@ -2342,20 +2450,64 @@ function init() {
         requestRender(2);
         return;
       }
-      if (isPointerInteracting) requestRender(1);
+      if (isPointerInteracting) {
+        hideBoothHover();
+        requestRender(1);
+        return;
+      }
+      if (!isRigDragging && !reel.active && !boothController?.isOpen()) {
+        const sid = pickBoothStation(e.clientX, e.clientY);
+        if (sid) {
+          const meta = BOOTH_STATIONS.find((s) => s.id === sid);
+          canvas.style.cursor = 'pointer';
+          if (boothHoverTooltip && meta) {
+            boothHoverTooltip.textContent = `${meta.title} — нажмите, чтобы открыть`;
+            boothHoverTooltip.style.left = `${e.clientX}px`;
+            boothHoverTooltip.style.top = `${e.clientY}px`;
+            boothHoverTooltip.classList.remove('is-hidden');
+          }
+          if (sid !== hoveredBoothStation) {
+            hoveredBoothStation = sid;
+            activeHall?.setBoothHover?.(sid);
+            requestRender(2);
+          }
+        } else {
+          hideBoothHover();
+        }
+      }
     },
     { passive: true }
   );
 
+  canvas.addEventListener('pointerleave', () => {
+    hideBoothHover();
+  });
+
   function endRigDrag(e) {
-    if (!isRigDragging) return;
-    isRigDragging = false;
-    if (e && e.pointerId !== undefined) {
-      try {
-        canvas.releasePointerCapture(e.pointerId);
-      } catch {
-        // Ignore
+    const down = boothPointerDown;
+    const wasRigDragging = isRigDragging;
+    boothPointerDown = null;
+    if (isRigDragging) {
+      isRigDragging = false;
+      if (e && e.pointerId !== undefined) {
+        try {
+          canvas.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
       }
+    }
+    if (
+      e?.type === 'pointerup' &&
+      down &&
+      down.button === 0 &&
+      !wasRigDragging &&
+      !reel.active &&
+      !boothController?.isOpen() &&
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6
+    ) {
+      const sid = pickBoothStation(e.clientX, e.clientY);
+      if (sid) boothController.openStation(sid);
     }
   }
   canvas.addEventListener('pointerup', endRigDrag);
@@ -2560,6 +2712,7 @@ function init() {
       if (screenEnabled === isOn) return;
       screenEnabled = isOn;
       if (!screenEnabled) {
+        freeshowActive = false;
         setUrlStatus('');
       }
       applySceneState({ rebuildShadows: true });
@@ -2576,6 +2729,7 @@ function init() {
         return;
       }
       screenEnabled = true;
+      freeshowActive = false;
       screenVideoId = parsed.videoId;
       screenStartSeconds = parsed.startSeconds;
       setUrlStatus(`Воспроизводится: ${parsed.videoId}`, 'ok');

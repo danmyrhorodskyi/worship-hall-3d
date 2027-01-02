@@ -8,6 +8,7 @@ import {
 import { disposeObject3D, optimizeStaticMeshes } from '../utils/optimize.js';
 import {
   createBirchPlywoodTextures,
+  createBoothScreenTextures,
   createCarpetTextures,
   createDarkWallTexture,
   createFreeColorBadgeTexture,
@@ -22,12 +23,12 @@ import {
 
 /**
  * Hall interior dimensions (meters)
- * X-axis: -8.3 (stage back wall) -> +8.3 (rear entrance wall)
- * Z-axis: -3.25 (solid far long wall) -> +3.25 (left long wall with stage-side door)
+ * X-axis: -9.0 (stage back wall) -> +9.0 (rear entrance wall)
+ * Z-axis: -3.25 (solid far long wall) -> +3.25 (left long wall with two single doors)
  * Y-axis: 0 (floor) -> 3.60 (flat ceiling), with symmetric roof bevels outside ±1.72
  */
 export const HALL = {
-  length: 16.6,
+  length: 18.0,
   width: 6.5,
   height: 3.6,
   eaveHeight: 2.26,
@@ -54,6 +55,17 @@ export function buildWorshipHallScene(scene) {
   const freeColorFaceTex = createFreeColorLedFaceTexture();
   const freeColorBadgeTex = createFreeColorBadgeTexture();
   const tvStandbyTex = createTvStandbyTexture();
+  const boothScreenTex = createBoothScreenTextures();
+
+  // Dynamic 16:9 canvas texture driven by the booth FreeShow laptop
+  const tvFreeshowCanvas = document.createElement('canvas');
+  tvFreeshowCanvas.width = 1024;
+  tvFreeshowCanvas.height = 576;
+  const tvFreeshowTex = new THREE.CanvasTexture(tvFreeshowCanvas);
+  tvFreeshowTex.colorSpace = THREE.SRGBColorSpace;
+  tvFreeshowTex.wrapS = THREE.ClampToEdgeWrapping;
+  tvFreeshowTex.wrapT = THREE.ClampToEdgeWrapping;
+  tvFreeshowTex.anisotropy = 8;
 
   // Shared PBR Materials
   const materials = {
@@ -262,6 +274,15 @@ export function buildWorshipHallScene(scene) {
       roughness: 0.62,
       metalness: 0.04,
     }),
+    tvFreeshowMat: new THREE.MeshStandardMaterial({
+      map: tvFreeshowTex,
+      emissiveMap: tvFreeshowTex,
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.92,
+      roughness: 0.42,
+      metalness: 0.06,
+    }),
     tvHoleMat: new THREE.MeshBasicMaterial({
       color: 0x000000,
       opacity: 0,
@@ -276,19 +297,6 @@ export function buildWorshipHallScene(scene) {
       roughness: 0.72,
       metalness: 0.1,
     }),
-    boothScreenGlow: new THREE.MeshStandardMaterial({
-      color: 0x1a2634,
-      emissive: 0x346699,
-      emissiveIntensity: 0.55,
-      roughness: 0.22,
-      metalness: 0.15,
-    }),
-    boothLedAccent: new THREE.MeshStandardMaterial({
-      color: 0x1b3a2c,
-      emissive: 0x28a060,
-      emissiveIntensity: 0.85,
-      roughness: 0.3,
-    }),
     studioFloor: new THREE.MeshStandardMaterial({
       map: studioFloorTex,
       color: 0xffffff,
@@ -296,6 +304,22 @@ export function buildWorshipHallScene(scene) {
       metalness: 0.04,
     }),
   };
+
+  // Per-station screen/panel materials so hovering highlights each device cleanly
+  const boothScreenMats = {};
+  for (const key of ['freeshow', 'lighting', 'atem', 'multiview', 'ytmusic', 'x32']) {
+    const tex = boothScreenTex[key];
+    const isX32 = key === 'x32';
+    boothScreenMats[key] = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: isX32 ? 0.34 : 0.82,
+      roughness: isX32 ? 0.48 : 0.24,
+      metalness: isX32 ? 0.18 : 0.08,
+    });
+  }
 
   // Per-fixture unique emissive materials for the 4 Free Color RGBW LED PARs
   const freeColorFaceMats = Array.from({ length: 4 }, () =>
@@ -311,13 +335,13 @@ export function buildWorshipHallScene(scene) {
   );
 
   // 1. Studio backdrop floor plane (receives shadow from diorama plinth)
-  const studioFloor = new THREE.Mesh(new THREE.CircleGeometry(46, 64), materials.studioFloor);
+  const studioFloor = new THREE.Mesh(new THREE.CircleGeometry(48, 64), materials.studioFloor);
   studioFloor.rotation.x = -Math.PI / 2;
   studioFloor.position.y = -(HALL.plinthHeight + 0.08);
   studioFloor.receiveShadow = true;
   root.add(studioFloor);
 
-  // 2. Architectural 4-Wall + Roof Smart Cutaway Shell, Single Doors & Stepped Birch Plinth
+  // 2. Architectural 4-Wall + Roof Smart Cutaway Shell, Doors & Stepped Birch Plinth
   const { wallNegX, wallPosX, wallNegZ, wallPosZ, roofGroup } = buildDioramaShell(root, materials);
 
   // 3. Curved Two-Step Stage & Floor Monitors (floor-resting inside root)
@@ -352,18 +376,30 @@ export function buildWorshipHallScene(scene) {
   // 8. Two Columns x 10 Rows = 20 Detailed Wooden & Metal Pews
   buildSeatingPews(root, materials);
 
-  // 9. Raised Rear FOH Sound/Media Booth (opposite rear single door, spanning to start of +Z pew column)
-  buildRearBooth(root, materials);
+  // 9. Clean Raised Rear FOH Sound/Media Booth with ONLY the 6 interactive clickable stations
+  const { boothInteractiveGroup, boothStations } = buildRearBooth(
+    root,
+    materials,
+    boothScreenMats
+  );
 
-  // Merge static meshes inside each dynamic wall/roof group independently, preserving curtain vertex colors and swappable TV panel
+  // Merge static meshes inside each dynamic wall/roof group independently, preserving curtain vertex colors, swappable TV panel, and raycastable booth stations
   optimizeStaticMeshes(wallNegX, [curtainGroup]);
   optimizeStaticMeshes(wallPosX, []);
   optimizeStaticMeshes(wallNegZ, []);
   optimizeStaticMeshes(wallPosZ, []);
   optimizeStaticMeshes(roofGroup, [tvPanel]);
-  optimizeStaticMeshes(root, [wallNegX, wallPosX, wallNegZ, wallPosZ, roofGroup, tvPanel]);
+  optimizeStaticMeshes(root, [
+    wallNegX,
+    wallPosX,
+    wallNegZ,
+    wallPosZ,
+    roofGroup,
+    tvPanel,
+    boothInteractiveGroup,
+  ]);
 
-  // 9. Studio & Interior Lighting Rig
+  // 10. Studio & Interior Lighting Rig
   const lights = buildLightingRig(
     scene,
     root,
@@ -392,6 +428,12 @@ export function buildWorshipHallScene(scene) {
     ceilingParts,
     crossGlowParts,
     ledMeta,
+    boothInteractiveGroup,
+    boothStations,
+    boothScreenMats,
+    boothScreenTex,
+    tvFreeshowCanvas,
+    tvFreeshowTex,
     wallNegX,
     wallPosX,
     wallNegZ,
@@ -647,22 +689,180 @@ function buildDioramaShell(root, mat) {
     return group;
   }
 
+  // Matching architectural double door (1.56 x 2.08m default), interior face pointing local +Z
+  function buildDoubleDoor(width = 1.56, height = 2.08, wallThick = T) {
+    const group = new THREE.Group();
+    const jambT = 0.048;
+    const frameD = wallThick + 0.016;
+    const trimW = 0.06;
+    const trimD = 0.016;
+    const centerGap = 0.012;
+
+    const threshold = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.012, wallThick + 0.02),
+      mat.darkMetal
+    );
+    threshold.position.set(0, 0.006, 0);
+    threshold.receiveShadow = true;
+    group.add(threshold);
+
+    const header = new THREE.Mesh(new THREE.BoxGeometry(width, jambT, frameD), mat.doorFrame);
+    header.position.set(0, height - jambT / 2, 0);
+    header.castShadow = true;
+    header.receiveShadow = true;
+    group.add(header);
+
+    for (const side of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(jambT, height, frameD), mat.doorFrame);
+      jamb.position.set(side * (width / 2 - jambT / 2), height / 2, 0);
+      jamb.castShadow = true;
+      jamb.receiveShadow = true;
+      group.add(jamb);
+    }
+
+    for (const face of [-1, 1]) {
+      const tz = face * (wallThick / 2 + 0.012);
+      const topTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(width + trimW * 2 - 0.02, trimW, trimD),
+        mat.doorFrame
+      );
+      topTrim.position.set(0, height + trimW / 2 - 0.015, tz);
+      topTrim.castShadow = true;
+      group.add(topTrim);
+
+      for (const side of [-1, 1]) {
+        const sideTrim = new THREE.Mesh(
+          new THREE.BoxGeometry(trimW, height + 0.005, trimD),
+          mat.doorFrame
+        );
+        sideTrim.position.set(side * (width / 2 + trimW / 2 - 0.018), height / 2, tz);
+        sideTrim.castShadow = true;
+        group.add(sideTrim);
+      }
+    }
+
+    const leafW = (width - jambT * 2 - centerGap) / 2;
+    const leafH = height - jambT - 0.014;
+    const leafZ = 0.02;
+    const leafThick = 0.048;
+    const panelSpecs = [
+      { y: 1.44, h: 0.78 },
+      { y: 0.56, h: 0.62 },
+    ];
+
+    for (const side of [-1, 1]) {
+      const leafX = side * (leafW / 2 + centerGap / 2);
+      const leaf = new THREE.Mesh(
+        new THREE.BoxGeometry(leafW, leafH, leafThick),
+        mat.doorLeaf
+      );
+      leaf.position.set(leafX, 0.012 + leafH / 2, leafZ);
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+      group.add(leaf);
+
+      for (const face of [-1, 1]) {
+        const pz = leafZ + face * (leafThick / 2 + 0.004);
+        for (const spec of panelSpecs) {
+          const inset = new THREE.Mesh(
+            new THREE.BoxGeometry(leafW - 0.16, spec.h, 0.008),
+            mat.doorPanelInset
+          );
+          inset.position.set(leafX, spec.y, pz);
+          inset.receiveShadow = true;
+          group.add(inset);
+
+          const railTop = new THREE.Mesh(
+            new THREE.BoxGeometry(leafW - 0.14, 0.018, 0.012),
+            mat.doorFrame
+          );
+          railTop.position.set(leafX, spec.y + spec.h / 2 + 0.004, pz);
+          group.add(railTop);
+
+          const railBot = new THREE.Mesh(
+            new THREE.BoxGeometry(leafW - 0.14, 0.018, 0.012),
+            mat.doorFrame
+          );
+          railBot.position.set(leafX, spec.y - spec.h / 2 - 0.004, pz);
+          group.add(railBot);
+        }
+      }
+
+      const kick = new THREE.Mesh(
+        new THREE.BoxGeometry(leafW - 0.06, 0.15, 0.006),
+        mat.aluminum
+      );
+      kick.position.set(leafX, 0.09, leafZ + leafThick / 2 + 0.004);
+      group.add(kick);
+
+      const hingeX = side * (leafW + centerGap / 2 - 0.002);
+      for (const hy of [0.34, 1.04, 1.74]) {
+        const hinge = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.008, 0.085, 8),
+          mat.darkMetal
+        );
+        hinge.position.set(hingeX, hy, leafZ + leafThick / 2 + 0.008);
+        group.add(hinge);
+      }
+
+      const lockX = side * (centerGap / 2 + 0.095);
+      const lockY = 1.0;
+      for (const face of [-1, 1]) {
+        const baseZ = leafZ + face * (leafThick / 2);
+        const plate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.036, 0.165, 0.01),
+          mat.aluminum
+        );
+        plate.position.set(lockX, lockY, baseZ + face * 0.006);
+        group.add(plate);
+
+        const neck = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0085, 0.0085, 0.034, 8),
+          mat.aluminum
+        );
+        neck.rotation.x = Math.PI / 2;
+        neck.position.set(lockX, lockY + 0.022, baseZ + face * 0.024);
+        group.add(neck);
+
+        const lever = new THREE.Mesh(
+          new THREE.BoxGeometry(0.115, 0.018, 0.02),
+          mat.aluminum
+        );
+        lever.position.set(lockX + side * 0.048, lockY + 0.022, baseZ + face * 0.04);
+        group.add(lever);
+      }
+    }
+
+    // Vertical center astragal strip sealing the meeting seam on both faces
+    for (const face of [-1, 1]) {
+      const astragal = new THREE.Mesh(
+        new THREE.BoxGeometry(0.026, leafH, 0.012),
+        mat.doorFrame
+      );
+      astragal.position.set(0, 0.012 + leafH / 2, leafZ + face * (leafThick / 2 + 0.005));
+      group.add(astragal);
+    }
+
+    return group;
+  }
+
   const doorW = 0.9;
   const doorH = 2.08;
+  const rearDoorW = 1.56;
 
-  // B. wallPosX — Solid Rear Entrance Wall (X = +halfL, thickness T outward toward +X) with single door shifted right (stage view -> +Z)
+  // B. wallPosX — Solid Rear Entrance Wall (X = +halfL, thickness T outward toward +X) with DOUBLE door past booth
   const wallPosX = new THREE.Group();
   wallPosX.name = 'Hall1WallPosX';
   shellGroup.add(wallPosX);
 
-  const rearDoorZ = 1.05; // opening Z in [0.60, 1.50], tucked right past booth edge (+0.44) behind +Z pew start
+  const rearDoorZ = 1.52; // opening Z in [0.74, 2.30], trim [0.68, 2.36], clear of booth (+0.44) & roof bevel
 
   const rearOuterShape = new THREE.Shape();
   rearOuterShape.moveTo(-(halfW + T), 0);
-  rearOuterShape.lineTo(rearDoorZ - doorW / 2, 0);
-  rearOuterShape.lineTo(rearDoorZ - doorW / 2, doorH);
-  rearOuterShape.lineTo(rearDoorZ + doorW / 2, doorH);
-  rearOuterShape.lineTo(rearDoorZ + doorW / 2, 0);
+  rearOuterShape.lineTo(rearDoorZ - rearDoorW / 2, 0);
+  rearOuterShape.lineTo(rearDoorZ - rearDoorW / 2, doorH);
+  rearOuterShape.lineTo(rearDoorZ + rearDoorW / 2, doorH);
+  rearOuterShape.lineTo(rearDoorZ + rearDoorW / 2, 0);
   rearOuterShape.lineTo(halfW + T, 0);
   rearOuterShape.lineTo(halfW + T, EH + 0.06);
   rearOuterShape.lineTo(-BZ, H + T);
@@ -672,10 +872,10 @@ function buildDioramaShell(root, mat) {
 
   const rearInnerShape = new THREE.Shape();
   rearInnerShape.moveTo(-halfW, 0);
-  rearInnerShape.lineTo(rearDoorZ - doorW / 2, 0);
-  rearInnerShape.lineTo(rearDoorZ - doorW / 2, doorH);
-  rearInnerShape.lineTo(rearDoorZ + doorW / 2, doorH);
-  rearInnerShape.lineTo(rearDoorZ + doorW / 2, 0);
+  rearInnerShape.lineTo(rearDoorZ - rearDoorW / 2, 0);
+  rearInnerShape.lineTo(rearDoorZ - rearDoorW / 2, doorH);
+  rearInnerShape.lineTo(rearDoorZ + rearDoorW / 2, doorH);
+  rearInnerShape.lineTo(rearDoorZ + rearDoorW / 2, 0);
   rearInnerShape.lineTo(halfW, 0);
   rearInnerShape.lineTo(halfW, EH);
   rearInnerShape.lineTo(-BZ, H);
@@ -707,7 +907,7 @@ function buildDioramaShell(root, mat) {
   rearInner.receiveShadow = true;
   wallPosX.add(rearInner);
 
-  const rearDoor = buildSingleDoor(doorW, doorH, T);
+  const rearDoor = buildDoubleDoor(rearDoorW, doorH, T);
   rearDoor.rotation.y = -Math.PI / 2;
   rearDoor.position.set(halfL + T / 2, 0, rearDoorZ);
   wallPosX.add(rearDoor);
@@ -762,12 +962,13 @@ function buildDioramaShell(root, mat) {
   rightSlopeGroup.add(rightSlopeInner);
   wallNegZ.add(rightSlopeGroup);
 
-  // D. wallPosZ — Left Long Wall (Z = +halfW) + +Z sloped chamfered roof facet + single door left of stage
+  // D. wallPosZ — Left Long Wall (Z = +halfW) + +Z sloped roof + TWO identical single doors (stage-side & rear walkway)
   const wallPosZ = new THREE.Group();
   wallPosZ.name = 'Hall1WallPosZ';
   shellGroup.add(wallPosZ);
 
-  const leftDoorX = -4.62; // X in [-5.07, -4.17], right beside lower stage step (-5.32) & clear of pew 0 (-2.61)
+  const leftDoorX = -5.32; // X in [-5.77, -4.87], right beside lower stage step (-6.02)
+  const leftRearDoorX = 7.35; // X in [6.90, 7.80], cleanly in rear walkway behind Row 10 (+5.94)
 
   const leftWallOutShape = new THREE.Shape();
   leftWallOutShape.moveTo(-(halfL + T), 0);
@@ -775,6 +976,10 @@ function buildDioramaShell(root, mat) {
   leftWallOutShape.lineTo(leftDoorX - doorW / 2, doorH);
   leftWallOutShape.lineTo(leftDoorX + doorW / 2, doorH);
   leftWallOutShape.lineTo(leftDoorX + doorW / 2, 0);
+  leftWallOutShape.lineTo(leftRearDoorX - doorW / 2, 0);
+  leftWallOutShape.lineTo(leftRearDoorX - doorW / 2, doorH);
+  leftWallOutShape.lineTo(leftRearDoorX + doorW / 2, doorH);
+  leftWallOutShape.lineTo(leftRearDoorX + doorW / 2, 0);
   leftWallOutShape.lineTo(halfL + T, 0);
   leftWallOutShape.lineTo(halfL + T, EH + 0.08);
   leftWallOutShape.lineTo(-(halfL + T), EH + 0.08);
@@ -790,9 +995,14 @@ function buildDioramaShell(root, mat) {
   leftWallOut.receiveShadow = true;
   wallPosZ.add(leftWallOut);
 
-  // Inner face rotated PI around Y negates shape X, so cutout sits at [-leftDoorX - doorW/2, -leftDoorX + doorW/2]
+  // Inner face rotated PI around Y negates shape X, so cutouts MUST be listed in ascending negated-X order:
+  // first -leftRearDoorX ([-7.80, -6.90]), then -leftDoorX ([+4.87, +5.77])
   const leftWallInnerShape = new THREE.Shape();
   leftWallInnerShape.moveTo(-halfL, 0);
+  leftWallInnerShape.lineTo(-leftRearDoorX - doorW / 2, 0);
+  leftWallInnerShape.lineTo(-leftRearDoorX - doorW / 2, doorH);
+  leftWallInnerShape.lineTo(-leftRearDoorX + doorW / 2, doorH);
+  leftWallInnerShape.lineTo(-leftRearDoorX + doorW / 2, 0);
   leftWallInnerShape.lineTo(-leftDoorX - doorW / 2, 0);
   leftWallInnerShape.lineTo(-leftDoorX - doorW / 2, doorH);
   leftWallInnerShape.lineTo(-leftDoorX + doorW / 2, doorH);
@@ -820,6 +1030,11 @@ function buildDioramaShell(root, mat) {
   leftDoor.rotation.y = Math.PI;
   leftDoor.position.set(leftDoorX, 0, halfW + T / 2);
   wallPosZ.add(leftDoor);
+
+  const leftRearDoor = buildSingleDoor(doorW, doorH, T);
+  leftRearDoor.rotation.y = Math.PI;
+  leftRearDoor.position.set(leftRearDoorX, 0, halfW + T / 2);
+  wallPosZ.add(leftRearDoor);
 
   const leftSlopeGroup = new THREE.Group();
   leftSlopeGroup.position.set(0, slopeMidY, -slopeMidZ);
@@ -921,11 +1136,11 @@ function buildCurvedStage(root, mat) {
   }
 
   // Lower curved step (y = 0 -> 0.20)
-  const lowerStep = makeStageTier(-5.32, 0.42, 0.2, 0.001, mat.carpet);
+  const lowerStep = makeStageTier(-6.02, 0.42, 0.2, 0.001, mat.carpet);
   stageGroup.add(lowerStep);
 
   // Upper main stage deck (y = 0.20 -> 0.41)
-  const upperDeck = makeStageTier(-5.72, 0.4, 0.21, 0.201, mat.stageCarpet);
+  const upperDeck = makeStageTier(-6.42, 0.4, 0.21, 0.201, mat.stageCarpet);
   stageGroup.add(upperDeck);
 
   // Crisp dark metallic/rubber nosing strips along both curved lips
@@ -945,8 +1160,8 @@ function buildCurvedStage(root, mat) {
     stageGroup.add(tube);
   }
 
-  addCurvedNosing(-5.32, 0.42, 0.198);
-  addCurvedNosing(-5.72, 0.4, 0.408);
+  addCurvedNosing(-6.02, 0.42, 0.198);
+  addCurvedNosing(-6.42, 0.4, 0.408);
 }
 
 function createWedgeMonitor(mat) {
@@ -1004,13 +1219,13 @@ function buildStageMonitors(root, mat) {
 
   // Left floor wedge monitor (clean stage surface, no cable)
   const leftMon = createWedgeMonitor(mat);
-  leftMon.position.set(-6.02, stageY, 2.02);
+  leftMon.position.set(-6.72, stageY, 2.02);
   leftMon.rotation.y = Math.PI - 0.32;
   root.add(leftMon);
 
   // Right floor wedge monitor
   const rightMon = createWedgeMonitor(mat);
-  rightMon.position.set(-5.98, stageY, -1.68);
+  rightMon.position.set(-6.68, stageY, -1.68);
   rightMon.rotation.y = Math.PI + 0.36;
   root.add(rightMon);
 }
@@ -1159,8 +1374,8 @@ function buildStageBackFeatures(root, mat, ceilingParent = root) {
 
   root.add(crossGroup);
 
-  // 3. Ceiling-Suspended 16:9 Flat-Screen TV over front edge of stage (x = -5.35)
-  const tvX = -5.35;
+  // 3. Ceiling-Suspended 16:9 Flat-Screen TV over front edge of stage (x = -6.05)
+  const tvX = -6.05;
   const tvZ = 0.0;
   const tvY = 3.08;
   const screenW = 1.312;
@@ -1576,8 +1791,8 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   trussGroup.name = 'LightingTruss';
   root.add(trussGroup);
 
-  // Stage upper deck front edge at center is x = -5.32; truss is placed exactly 2.00m further into the hall (x = -3.32)
-  const trussX = -3.32;
+  // Stage upper deck front edge at center is x = -6.02; truss is placed exactly 2.00m further into the hall (x = -4.02)
+  const trussX = -4.02;
   const trussY = 3.36;
   const trussZStart = -1.68;
   const trussZEnd = 1.68;
@@ -1669,8 +1884,8 @@ function buildOverheadTrussAndSoftboxes(root, mat) {
   const sharedHoodGeo = createRectangularFrustumGeoForwardZ(0.24, 0.22, 0.94, 0.48, 0.44);
   const sharedHoodMaterials = [mat.softboxPlain, mat.softboxHood];
 
-  // Target: exact horizontal & vertical center of the stage (mid-depth X = -6.95, mid-height Y = 1.32, center Z = 0.0)
-  const stageAimCenter = new THREE.Vector3(-6.95, 1.32, 0.0);
+  // Target: exact horizontal & vertical center of the stage (mid-depth X = -7.65, mid-height Y = 1.32, center Z = 0.0)
+  const stageAimCenter = new THREE.Vector3(-7.65, 1.32, 0.0);
 
   const diffuserMeshes = [];
   const lampPositions = [];
@@ -1854,9 +2069,9 @@ function buildWallMountedSquareSoftbox(root, mat, softboxParts) {
   const dy = HALL.height - HALL.eaveHeight; // 1.34
   const slopeAngle = Math.atan2(dy, dz); // ~41.2 deg
 
-  // Mount at t = 0.78 up the sloped wall directly above the right_wall camera (x = -0.45)
+  // Mount at t = 0.78 up the sloped wall directly above the right_wall camera (x = -1.15)
   const t = 0.78;
-  const mountX = -0.45;
+  const mountX = -1.15;
   const mountZ = -halfW + t * dz;
   const mountY = HALL.eaveHeight + t * dy;
 
@@ -1942,7 +2157,7 @@ function buildWallMountedSquareSoftbox(root, mat, softboxParts) {
   const pivotZ = tipZ;
   const pivotWorldY = pinTipY - 0.14;
   const pivotWorldPos = new THREE.Vector3(mountX, pivotWorldY, pivotZ);
-  const frontZoneAim = new THREE.Vector3(-3.95, 1.1, 0.15);
+  const frontZoneAim = new THREE.Vector3(-4.65, 1.1, 0.15);
   const toTarget = new THREE.Vector3().subVectors(frontZoneAim, pivotWorldPos);
   const horizDist = Math.hypot(toTarget.x, toTarget.z);
   const yawAngle = Math.atan2(toTarget.x, toTarget.z);
@@ -2056,7 +2271,7 @@ function buildWallMountedSquareSoftbox(root, mat, softboxParts) {
   const forwardDir = toTarget.clone().normalize();
   softboxParts.wallSpotInfo = {
     pos: pivotWorldPos.clone().addScaledVector(forwardDir, 0.54),
-    target: new THREE.Vector3(-3.95, 0.55, 0.15),
+    target: new THREE.Vector3(-4.65, 0.55, 0.15),
   };
 }
 
@@ -2148,15 +2363,15 @@ function buildSuspendedPASpeakers(root, mat) {
     return sp;
   }
 
-  // Symmetrical pair of horizontal minimalist black PA speakers right over the front edge of the stage (x = -5.35),
+  // Symmetrical pair of horizontal minimalist black PA speakers right over the front edge of the stage (x = -6.05),
   // flanking the centered ceiling-hung TV (z = 0.0) cleanly under the flat ceiling (bevelStartZ = -1.72)
   const leftPA = createHorizontalBlackPA();
-  leftPA.position.set(-5.35, 3.28, 1.38);
+  leftPA.position.set(-6.05, 3.28, 1.38);
   leftPA.rotation.y = -0.16;
   paGroup.add(leftPA);
 
   const rightPA = createHorizontalBlackPA();
-  rightPA.position.set(-5.35, 3.28, -1.38);
+  rightPA.position.set(-6.05, 3.28, -1.38);
   rightPA.rotation.y = 0.16;
   paGroup.add(rightPA);
 }
@@ -2167,15 +2382,15 @@ function buildCeilingLEDs(root, mat) {
   root.add(ledGroup);
 
   const tubeMeshes = [];
-  // 6 utility ceiling LED battens aligned cleanly in ONE straight centerline along the 16.6m hall (z = 0.0),
-  // spaced clear of the stage-edge TV plate (x = -5.35) and 2m-offset truss (x = -3.32)
+  // 6 utility ceiling LED battens aligned cleanly in ONE straight centerline along the 18.0m hall (z = 0.0),
+  // spaced clear of the stage-edge TV plate (x = -6.05) and 2m-offset truss (x = -4.02)
   const fixturePositions = [
-    { x: -6.85, z: 0.0, len: 1.15 },
-    { x: -4.34, z: 0.0, len: 1.05 },
-    { x: -1.35, z: 0.0, len: 1.18 },
-    { x: 1.35, z: 0.0, len: 1.18 },
-    { x: 4.05, z: 0.0, len: 1.18 },
-    { x: 6.75, z: 0.0, len: 1.18 },
+    { x: -7.55, z: 0.0, len: 1.15 },
+    { x: -5.04, z: 0.0, len: 1.05 },
+    { x: -1.95, z: 0.0, len: 1.18 },
+    { x: 0.95, z: 0.0, len: 1.18 },
+    { x: 3.85, z: 0.0, len: 1.18 },
+    { x: 6.95, z: 0.0, len: 1.18 },
   ];
 
   for (const fx of fixturePositions) {
@@ -2324,7 +2539,7 @@ function buildSeatingPews(root, mat) {
 
   // Two columns (left +Z, right -Z) x 10 rows = 20 pews
   const rows = 10;
-  const firstRowX = -2.4;
+  const firstRowX = -3.1;
   const rowSpacing = 0.96;
   const columnZs = [1.58, -1.58]; // ~0.88m center aisle, ~0.53m side margins
 
@@ -2340,19 +2555,24 @@ function buildSeatingPews(root, mat) {
 }
 
 /**
- * Raised rear FOH sound/media booth on the opposite side of the rear door,
- * spanning from the -Z wall all the way to the inner start of the +Z pew column (Z = 0.44).
+ * Clean raised rear FOH sound/media booth with a 1.32m walkway behind Row 10 pews (+5.94 -> +7.26).
+ * Contains ONLY the 6 exact interactive clickable stations:
+ * freeshow (laptop), lighting (laptop), atem (laptop), multiview (27" monitor), ytmusic (laptop), x32 (console).
  */
-function buildRearBooth(root, mat) {
+function buildRearBooth(root, mat, boothScreenMats) {
   const boothGroup = new THREE.Group();
   boothGroup.name = 'RearFOHBooth';
   root.add(boothGroup);
 
-  const x0 = 6.78; // 0.14m clear of Row 10 pew backrest (~6.64)
-  const x1 = HALL.length / 2 - 0.01; // +8.29 (1cm clear of rear wall)
+  const boothInteractiveGroup = new THREE.Group();
+  boothInteractiveGroup.name = 'BoothInteractiveStations';
+  root.add(boothInteractiveGroup);
+
+  const x0 = 7.26; // 1.32m walkway clear of Row 10 pew backrest (+5.94)
+  const x1 = HALL.length / 2 - 0.01; // +8.99 (1cm clear of rear wall)
   const z0 = -HALL.width / 2 + 0.01; // -3.24 (1cm clear of -Z wall)
   const z1 = 0.44; // aligned with inner edge of +Z pew column (1.58 - 1.14)
-  const depth = x1 - x0; // 1.51m
+  const depth = x1 - x0; // 1.73m
   const width = z1 - z0; // 3.68m
   const midX = (x0 + x1) / 2;
   const midZ = (z0 + z1) / 2;
@@ -2399,7 +2619,6 @@ function buildRearBooth(root, mat) {
   const wallTopY = wallBaseY + wallH;
   const wallThick = 0.055;
 
-  // Front wall facing pews (-X)
   const frontBack = new THREE.Mesh(
     new THREE.BoxGeometry(wallThick, wallH, width),
     mat.doorPanelInset
@@ -2416,7 +2635,6 @@ function buildRearBooth(root, mat) {
   frontBotRail.position.set(x0 + 0.04, wallBaseY + 0.038, midZ);
   boothGroup.add(frontBotRail);
 
-  // Vertical warm wood slats along the front modesty panel
   const slatPitch = 0.095;
   const slatCount = Math.floor((width - 0.14) / slatPitch);
   for (let i = 0; i <= slatCount; i++) {
@@ -2431,7 +2649,6 @@ function buildRearBooth(root, mat) {
     boothGroup.add(slat);
   }
 
-  // Front cap ledge
   const frontCap = new THREE.Mesh(
     new THREE.BoxGeometry(0.125, 0.032, width + 0.02),
     mat.doorFrame
@@ -2441,8 +2658,8 @@ function buildRearBooth(root, mat) {
   frontCap.receiveShadow = true;
   boothGroup.add(frontCap);
 
-  // Side return wall on +Z edge (0.85m long, leaving ~0.66m operator entry next to rear door)
-  const sideLen = 0.85;
+  // Side return wall on +Z edge (0.88m long, leaving ~0.84m operator entry opening next to rear double door)
+  const sideLen = 0.88;
   const sideMidX = x0 + sideLen / 2 + 0.01;
   const sideBack = new THREE.Mesh(
     new THREE.BoxGeometry(sideLen, wallH, wallThick),
@@ -2480,7 +2697,6 @@ function buildRearBooth(root, mat) {
   sideCap.castShadow = true;
   boothGroup.add(sideCap);
 
-  // Corner vertical trim post joining front and +Z return walls
   const cornerPost = new THREE.Mesh(
     new THREE.BoxGeometry(0.085, wallH + 0.01, 0.085),
     mat.doorFrame
@@ -2489,11 +2705,11 @@ function buildRearBooth(root, mat) {
   cornerPost.castShadow = true;
   boothGroup.add(cornerPost);
 
-  // 3. Built-in FOH Operator Desk
+  // 3. Clean Built-in FOH Operator Desk (no rack, no extra clutter underneath)
   const deskTopY = platformH + 0.74; // 0.96m
-  const deskDepth = 0.64;
-  const deskX0 = x0 + 0.08; // 6.86
-  const deskMidX = deskX0 + deskDepth / 2; // 7.18
+  const deskDepth = 0.66;
+  const deskX0 = x0 + 0.08; // 7.34
+  const deskMidX = deskX0 + deskDepth / 2; // 7.67
   const deskZ0 = z0 + 0.06; // -3.18
   const deskZ1 = z1 - 0.08; // 0.36
   const deskW = deskZ1 - deskZ0; // 3.54
@@ -2508,8 +2724,7 @@ function buildRearBooth(root, mat) {
   deskTop.receiveShadow = true;
   boothGroup.add(deskTop);
 
-  // Vertical desk support panels
-  for (const lz of [deskZ0 + 0.03, -2.52, -0.15, deskZ1 - 0.03]) {
+  for (const lz of [deskZ0 + 0.03, -2.22, -0.52, deskZ1 - 0.03]) {
     const leg = new THREE.Mesh(
       new THREE.BoxGeometry(deskDepth - 0.08, deskTopY - platformH - 0.03, 0.036),
       mat.darkMetal
@@ -2519,156 +2734,270 @@ function buildRearBooth(root, mat) {
     boothGroup.add(leg);
   }
 
-  // 4. Under-desk 19" equipment rack tucked at far -Z end
-  const rackZ = -2.84;
-  const rackBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 0.66, 0.54),
-    mat.darkMetal
-  );
-  rackBody.position.set(deskMidX + 0.02, platformH + 0.34, rackZ);
-  rackBody.castShadow = true;
-  boothGroup.add(rackBody);
+  // Helper to tag an entire station group + descendants for Three.js Raycaster picking
+  const boothStations = {};
+  function tagStation(group, stationId, baseEmissive = 0.82) {
+    group.name = `BoothStation_${stationId}`;
+    group.traverse((obj) => {
+      obj.userData.boothStation = stationId;
+    });
+    boothStations[stationId] = {
+      group,
+      mat: boothScreenMats[stationId],
+      baseEmissive,
+    };
+    boothInteractiveGroup.add(group);
+  }
 
-  for (let u = 0; u < 4; u++) {
-    const ry = platformH + 0.16 + u * 0.135;
-    const plate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.014, 0.1, 0.48),
+  // Reusable laptop builder (local +X faces operator seated behind desk at +X)
+  function createBoothLaptop(stationId, xPos, zPos) {
+    const g = new THREE.Group();
+    g.position.set(xPos, deskTopY, zPos);
+
+    const w = 0.36; // Z width
+    const d = 0.24; // X depth
+
+    // Slim anodized aluminum base deck
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(d, 0.014, w),
+      mat.darkMetal
+    );
+    base.position.set(0, 0.007, 0);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+
+    // Subtle dark keyboard recess + trackpad
+    const kbArea = new THREE.Mesh(
+      new THREE.BoxGeometry(0.115, 0.004, 0.29),
       mat.pewMetal
     );
-    plate.position.set(deskMidX + 0.285, ry, rackZ);
-    boothGroup.add(plate);
+    kbArea.position.set(-0.022, 0.015, 0);
+    g.add(kbArea);
 
-    const ear = new THREE.Mesh(
-      new THREE.BoxGeometry(0.018, 0.095, 0.022),
-      mat.aluminum
+    const trackpad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.062, 0.003, 0.1),
+      mat.tvBezel
     );
-    ear.position.set(deskMidX + 0.286, ry, rackZ - 0.23);
-    boothGroup.add(ear);
+    trackpad.position.set(0.078, 0.0145, 0);
+    g.add(trackpad);
 
-    const led = new THREE.Mesh(
-      new THREE.BoxGeometry(0.008, 0.01, 0.036),
-      mat.boothLedAccent
+    // Hinge & lid tilted back ~108° facing operator (+X)
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(-d / 2 + 0.008, 0.014, 0);
+    lidPivot.rotation.z = 0.32;
+    g.add(lidPivot);
+
+    const lidH = 0.225;
+    const lid = new THREE.Mesh(
+      new THREE.BoxGeometry(0.009, lidH, w),
+      mat.darkMetal
     );
-    led.position.set(deskMidX + 0.292, ry + 0.015, rackZ + 0.15);
-    boothGroup.add(led);
+    lid.position.set(0, lidH / 2, 0);
+    lid.castShadow = true;
+    lidPivot.add(lid);
+
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(w - 0.022, lidH - 0.026),
+      boothScreenMats[stationId]
+    );
+    screen.rotation.y = Math.PI / 2;
+    screen.position.set(0.006, lidH / 2 + 0.004, 0);
+    lidPivot.add(screen);
+
+    // Invisible slightly padded hitbox for easy clicking from orbit/booth camera
+    const hitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(d + 0.06, lidH + 0.05, w + 0.04),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitbox.position.set(-0.01, (lidH + 0.03) / 2, 0);
+    g.add(hitbox);
+
+    tagStation(g, stationId, 0.82);
   }
 
-  // 5. Digital FOH Audio Mixing Console (centered at Z = -1.72)
-  const mixerZ = -1.72;
-  const mixerGroup = new THREE.Group();
-  mixerGroup.position.set(deskMidX, deskTopY, mixerZ);
-  boothGroup.add(mixerGroup);
+  // Exact 6 stations ordered left-to-right from operator POV inside Booth (+Z is left, -Z is right):
+  // 1. FreeShow laptop
+  createBoothLaptop('freeshow', 7.71, 0.14);
 
-  const mixerShape = new THREE.Shape();
-  mixerShape.moveTo(-0.25, 0);
-  mixerShape.lineTo(0.25, 0);
-  mixerShape.lineTo(0.25, 0.048);
-  mixerShape.lineTo(-0.08, 0.115);
-  mixerShape.lineTo(-0.25, 0.135);
-  mixerShape.closePath();
+  // 2. Stage lighting & softboxes control laptop
+  createBoothLaptop('lighting', 7.71, -0.36);
 
-  const mixerGeo = new THREE.ExtrudeGeometry(mixerShape, {
-    depth: 0.78,
-    bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.008,
-    bevelSegments: 1,
-  });
-  mixerGeo.translate(0, 0, -0.39);
-  const mixerBody = new THREE.Mesh(mixerGeo, mat.darkMetal);
-  mixerBody.castShadow = true;
-  mixerGroup.add(mixerBody);
+  // 3. ATEM Software Control + OBS laptop
+  createBoothLaptop('atem', 7.71, -0.86);
 
-  // Subtle aluminum fader strips
-  for (let f = 0; f < 10; f++) {
-    const fz = -0.31 + f * 0.068;
-    const fader = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.008, 0.012),
-      mat.aluminum
+  // 4. 27" Widescreen Multiview Monitor
+  {
+    const mv = new THREE.Group();
+    mv.position.set(7.48, deskTopY, -1.47);
+
+    const standBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.014, 0.24),
+      mat.darkMetal
     );
-    fader.position.set(0.1, 0.085, fz);
-    fader.rotation.z = -0.2;
-    mixerGroup.add(fader);
-  }
+    standBase.position.set(0, 0.007, 0);
+    mv.add(standBase);
 
-  // Tilted console touchscreen + LED meter bar
-  const mixerScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.26, 0.12),
-    mat.boothScreenGlow
-  );
-  mixerScreen.position.set(-0.14, 0.142, 0.02);
-  mixerScreen.rotation.y = Math.PI / 2;
-  mixerScreen.rotation.order = 'YXZ';
-  mixerScreen.rotation.x = -0.42;
-  mixerGroup.add(mixerScreen);
+    const standNeck = new THREE.Mesh(
+      new THREE.BoxGeometry(0.032, 0.26, 0.048),
+      mat.darkMetal
+    );
+    standNeck.position.set(-0.035, 0.135, 0);
+    mv.add(standNeck);
 
-  const meterBar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.018, 0.008, 0.52),
-    mat.boothLedAccent
-  );
-  meterBar.position.set(-0.04, 0.118, 0.0);
-  mixerGroup.add(meterBar);
-
-  // 6. Dual Widescreen Media / Lyrics Monitors (centered around Z = -0.68, top Y ~ 1.40m)
-  const monBaseX = deskX0 + 0.18; // 7.04
-  for (const [mz, yaw] of [
-    [-0.92, 0.16],
-    [-0.44, -0.16],
-  ]) {
-    const mon = new THREE.Group();
-    mon.position.set(monBaseX, deskTopY, mz);
-    mon.rotation.y = yaw;
-    boothGroup.add(mon);
-
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.014, 0.18), mat.darkMetal);
-    base.position.set(0, 0.007, 0);
-    mon.add(base);
-
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.24, 0.042), mat.darkMetal);
-    neck.position.set(-0.03, 0.13, 0);
-    mon.add(neck);
-
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.275, 0.455), mat.tvBezel);
-    bezel.position.set(0.01, 0.305, 0); // top Y = 0.96 + 0.4425 = 1.4025
+    const monW = 0.58;
+    const monH = 0.34;
+    const bezel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.024, monH, monW),
+      mat.tvBezel
+    );
+    bezel.position.set(0.01, 0.28, 0); // top Y = 0.96 + 0.45 = 1.41m
     bezel.castShadow = true;
-    mon.add(bezel);
+    mv.add(bezel);
 
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.425, 0.245), mat.boothScreenGlow);
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(monW - 0.028, monH - 0.03),
+      boothScreenMats.multiview
+    );
     panel.rotation.y = Math.PI / 2;
-    panel.position.set(0.024, 0.305, 0);
-    mon.add(panel);
+    panel.position.set(0.024, 0.28, 0);
+    mv.add(panel);
+
+    const hitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, monH + 0.06, monW + 0.04),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitbox.position.set(0.02, 0.28, 0);
+    mv.add(hitbox);
+
+    tagStation(mv, 'multiview', 0.86);
   }
 
-  // 7. Compact DMX / Lighting Controller & Keyboard (near Z = +0.06)
-  const dmxBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.042, 0.44),
-    mat.darkMetal
-  );
-  dmxBox.position.set(deskMidX - 0.08, deskTopY + 0.021, 0.06);
-  dmxBox.castShadow = true;
-  boothGroup.add(dmxBox);
+  // 5. YouTube Music laptop
+  createBoothLaptop('ytmusic', 7.71, -2.08);
 
-  const dmxLcd = new THREE.Mesh(
-    new THREE.BoxGeometry(0.09, 0.006, 0.16),
-    mat.boothScreenGlow
-  );
-  dmxLcd.position.set(deskMidX - 0.14, deskTopY + 0.044, 0.06);
-  boothGroup.add(dmxLcd);
+  // 6. Behringer X32 Digital Audio Mixing Console (0.76m wide x 0.50m deep)
+  {
+    const x32 = new THREE.Group();
+    x32.position.set(7.67, deskTopY, -2.78);
 
-  const kb = new THREE.Mesh(
-    new THREE.BoxGeometry(0.13, 0.014, 0.38),
-    mat.darkMetal
-  );
-  kb.position.set(deskMidX + 0.18, deskTopY + 0.007, -0.68);
-  boothGroup.add(kb);
+    const bodyShape = new THREE.Shape();
+    bodyShape.moveTo(-0.25, 0);
+    bodyShape.lineTo(0.25, 0);
+    bodyShape.lineTo(0.25, 0.044);
+    bodyShape.lineTo(-0.04, 0.105);
+    bodyShape.lineTo(-0.25, 0.145);
+    bodyShape.closePath();
 
-  // 8. Two dark upholstered swivel operator chairs resting cleanly on Y = platformH
+    const bodyW = 0.716;
+    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+      depth: bodyW,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 1,
+    });
+    bodyGeo.translate(0, 0.008, -bodyW / 2);
+    const body = new THREE.Mesh(bodyGeo, mat.darkMetal);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    x32.add(body);
+
+    // Iconic Behringer X32 silver molded side cheeks (-Z and +Z), flush with desk at y = 0
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(-0.255, 0);
+    cheekShape.lineTo(0.255, 0);
+    cheekShape.lineTo(0.255, 0.056);
+    cheekShape.lineTo(-0.04, 0.118);
+    cheekShape.lineTo(-0.255, 0.158);
+    cheekShape.closePath();
+    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+      depth: 0.022,
+      bevelEnabled: false,
+    });
+    for (const s of [-1, 1]) {
+      const cheek = new THREE.Mesh(cheekGeo, mat.aluminum);
+      cheek.position.set(0, 0.001, s > 0 ? bodyW / 2 + 0.004 : -bodyW / 2 - 0.026);
+      cheek.castShadow = true;
+      x32.add(cheek);
+    }
+
+    // Dark padded armrest bar along front operator edge (+X)
+    const armrest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.032, bodyW + 0.01),
+      mat.pewSeat
+    );
+    armrest.position.set(0.23, 0.04, 0);
+    x32.add(armrest);
+
+    // Sloped top deck control surface graphic (mapped with X32 faders, scribble strips, encoders & TFT)
+    const deckAngle = Math.atan2(0.145 - 0.044, 0.5);
+    const deckLen = Math.hypot(0.5, 0.145 - 0.044);
+    const deck = new THREE.Mesh(
+      new THREE.PlaneGeometry(bodyW - 0.018, deckLen * 0.94),
+      boothScreenMats.x32
+    );
+    deck.rotation.order = 'YXZ';
+    deck.rotation.y = Math.PI / 2;
+    deck.rotation.x = -Math.PI / 2 + deckAngle;
+    deck.position.set(-0.005, 0.113, 0);
+    x32.add(deck);
+
+    // Physical 3D metallic fader caps aligned with painted texture (+Z is texture-left, -Z is texture-right)
+    for (let i = 0; i < 16; i++) {
+      const fz = 0.325 - i * 0.0265;
+      const slide = 0.04 + ((i * 37) % 10) * 0.011;
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.018, 0.014, 0.011),
+        mat.aluminum
+      );
+      cap.position.set(slide, 0.104 - slide * 0.2, fz);
+      cap.rotation.z = -deckAngle;
+      x32.add(cap);
+    }
+    for (let i = 0; i < 9; i++) {
+      const fz = -0.125 - i * 0.027;
+      const slide = 0.05 + ((i * 23) % 8) * 0.012;
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.018, 0.014, 0.012),
+        i === 8 ? mat.doorLeaf : mat.aluminum
+      );
+      cap.position.set(slide, 0.104 - slide * 0.2, fz);
+      cap.rotation.z = -deckAngle;
+      x32.add(cap);
+    }
+
+    // Physical 3D rotary EQ knobs along the upper-left X32 deck (+Z side matches texture-left)
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 6; c++) {
+        const kx = -0.175 + r * 0.046;
+        const kz = 0.295 - c * 0.036;
+        const knob = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.009, 0.014, 8),
+          mat.aluminum
+        );
+        knob.position.set(kx, 0.154 - r * 0.01, kz);
+        knob.rotation.z = -deckAngle;
+        x32.add(knob);
+      }
+    }
+
+    const hitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.54, 0.22, 0.78),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitbox.position.set(0, 0.1, 0);
+    x32.add(hitbox);
+
+    tagStation(x32, 'x32', 0.34);
+  }
+
+  // 4. Two low-back dark upholstered swivel operator chairs (clear of booth camera view)
   function addOperatorChair(cx, cz) {
     const chair = new THREE.Group();
     chair.position.set(cx, platformH, cz);
     boothGroup.add(chair);
 
-    // 5-star metal base
     for (let k = 0; k < 5; k++) {
       const a = (k * Math.PI * 2) / 5;
       const spoke = new THREE.Mesh(
@@ -2689,40 +3018,42 @@ function buildRearBooth(root, mat) {
     }
 
     const column = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.03, 0.4, 10),
+      new THREE.CylinderGeometry(0.026, 0.03, 0.38, 10),
       mat.pewMetal
     );
-    column.position.set(0, 0.23, 0);
+    column.position.set(0, 0.22, 0);
     chair.add(column);
 
     const seat = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.068, 0.46),
+      new THREE.BoxGeometry(0.45, 0.064, 0.45),
       mat.pewSeat
     );
-    seat.position.set(0, 0.46, 0); // top ~0.494 + 0.22 = 0.714
+    seat.position.set(0, 0.44, 0);
     seat.castShadow = true;
     chair.add(seat);
 
     const spine = new THREE.Mesh(
-      new THREE.BoxGeometry(0.032, 0.34, 0.06),
+      new THREE.BoxGeometry(0.032, 0.28, 0.06),
       mat.pewMetal
     );
-    spine.position.set(0.22, 0.62, 0);
+    spine.position.set(0.22, 0.57, 0);
     spine.rotation.z = -0.14;
     chair.add(spine);
 
     const back = new THREE.Mesh(
-      new THREE.BoxGeometry(0.062, 0.42, 0.42),
+      new THREE.BoxGeometry(0.058, 0.34, 0.41),
       mat.pewSeat
     );
-    back.position.set(0.24, 0.71, 0); // top ~0.92 + 0.22 = 1.14
+    back.position.set(0.24, 0.66, 0); // top ~0.83 + 0.22 = 1.05m
     back.rotation.z = -0.14;
     back.castShadow = true;
     chair.add(back);
   }
 
-  addOperatorChair(7.86, -1.72);
-  addOperatorChair(7.86, -0.68);
+  addOperatorChair(8.42, -2.35);
+  addOperatorChair(8.42, -0.45);
+
+  return { boothGroup, boothInteractiveGroup, boothStations };
 }
 
 function buildLightingRig(
@@ -2732,8 +3063,8 @@ function buildLightingRig(
   ceilingParts,
   crossGlowParts,
   freeColorTips = [],
-  crossAimCenter = new THREE.Vector3(-8.03, 2.08, 0.0),
-  tvInfo = { tvX: -5.35, tvY: 3.08 }
+  crossAimCenter = new THREE.Vector3(-8.73, 2.08, 0.0),
+  tvInfo = { tvX: -6.05, tvY: 3.08 }
 ) {
   // Subtle ambient hemisphere fill so dark charcoal plaster & green carpet stay rich, never pure crushed black
   const hemiLight = new THREE.HemisphereLight(0xdce6e0, 0x1e2620, 0.42);
@@ -2745,11 +3076,11 @@ function buildLightingRig(
   studioKey.castShadow = true;
   studioKey.shadow.mapSize.set(2048, 2048);
   studioKey.shadow.camera.near = 2;
-  studioKey.shadow.camera.far = 40;
-  studioKey.shadow.camera.left = -12.5;
-  studioKey.shadow.camera.right = 12.5;
-  studioKey.shadow.camera.top = 12.5;
-  studioKey.shadow.camera.bottom = -12.5;
+  studioKey.shadow.camera.far = 42;
+  studioKey.shadow.camera.left = -13.5;
+  studioKey.shadow.camera.right = 13.5;
+  studioKey.shadow.camera.top = 13.5;
+  studioKey.shadow.camera.bottom = -13.5;
   studioKey.shadow.bias = -0.0004;
   studioKey.shadow.normalBias = 0.025;
   root.add(studioKey);
@@ -2761,7 +3092,7 @@ function buildLightingRig(
 
   // Two real bi-color SpotLights emitted from the two truss softboxes converging on the center of the stage
   const trussSoftboxLights = [];
-  const aimTarget = softboxParts.stageAimCenter || new THREE.Vector3(-6.95, 1.0, 0.0);
+  const aimTarget = softboxParts.stageAimCenter || new THREE.Vector3(-7.65, 1.0, 0.0);
 
   softboxParts.lampPositions.forEach((pos) => {
     const spot = new THREE.SpotLight(0xfff1dc, 0, 16, Math.PI / 3.1, 0.65, 1.45);
@@ -2801,12 +3132,12 @@ function buildLightingRig(
   // 6 overhead ceiling LED point lights aligned directly beneath the straight centerline of LED fixtures
   const ceilingLights = [];
   const ceilingLightCoords = [
-    { x: -6.85, y: HALL.height - 0.22, z: 0.0, intensity: 9.0 },
-    { x: -4.34, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
-    { x: -1.35, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
-    { x: 1.35, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
-    { x: 4.05, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
-    { x: 6.75, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
+    { x: -7.55, y: HALL.height - 0.22, z: 0.0, intensity: 9.0 },
+    { x: -5.04, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
+    { x: -1.95, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
+    { x: 0.95, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
+    { x: 3.85, y: HALL.height - 0.22, z: 0.0, intensity: 12.0 },
+    { x: 6.95, y: HALL.height - 0.22, z: 0.0, intensity: 11.5 },
   ];
 
   for (const cl of ceilingLightCoords) {
@@ -2932,7 +3263,7 @@ export const hall1Definition = {
   name: 'Камерный зал',
   shortName: 'Зал 1',
   subtitle: 'Архитектурный разрез · масштаб 1:1',
-  meta: '16.6×6.5×3.6 м · сцена, ферма, 10 рядов, пульт',
+  meta: '18.0×6.5×3.6 м · сцена, ферма, 10 рядов, пульт',
   badge: '01',
   iconType: 'chamber',
   hasWindows: false,
@@ -2941,51 +3272,60 @@ export const hall1Definition = {
   hasHdri: false,
   hasDmxConsole: false,
   hasChamberConsole: true,
+  hasBooth: true,
   crossColorPresets: CHAMBER_CROSS_COLOR_PRESETS,
   ledPresets: CHAMBER_LED_PRESETS,
   ledChases: CHAMBER_LED_CHASES,
   fogDensity: 0.022,
   cameraBounds: {
-    xMin: -7.9,
-    xMax: 7.9,
+    xMin: -8.6,
+    xMax: 8.6,
     zMin: -2.9,
     zMax: 2.9,
     yMin: 0.65,
     yMaxAud: 3.35,
     yMaxBs: 3.35,
-    prosceniumX: -8.3,
+    prosceniumX: -9.0,
   },
   controls: {
     minDistance: 0.8,
-    maxDistance: 48,
+    maxDistance: 52,
   },
   defaultPreset: 'hero',
   cameraPresets: {
     hero: {
       label: 'Камера 1',
       orbit: true,
-      pos: new THREE.Vector3(17.5, 3.6, 17.0),
+      pos: new THREE.Vector3(18.6, 3.8, 18.0),
       target: new THREE.Vector3(0.0, 1.35, -0.25),
       fov: 33,
     },
     section: {
       label: 'Камера 2',
       orbit: true,
-      pos: new THREE.Vector3(0.0, 1.72, 36.2),
+      pos: new THREE.Vector3(0.0, 1.72, 38.8),
       target: new THREE.Vector3(0.0, 1.72, 0.0),
       fov: 28,
     },
     cam1: {
       label: 'Камера 3',
-      pos: new THREE.Vector3(7.55, 2.02, 0.0),
-      target: new THREE.Vector3(-6.3, 1.82, 0.0),
+      pos: new THREE.Vector3(8.25, 2.04, 0.0),
+      target: new THREE.Vector3(-7.0, 1.82, 0.0),
       fov: 34,
     },
     cam2: {
       label: 'Камера 4',
-      pos: new THREE.Vector3(-0.45, 1.98, -2.94),
-      target: new THREE.Vector3(-6.55, 1.78, 0.12),
+      pos: new THREE.Vector3(-1.15, 1.98, -2.94),
+      target: new THREE.Vector3(-7.25, 1.78, 0.12),
       fov: 45,
+    },
+    booth: {
+      label: 'Пульт (Booth)',
+      orbit: true,
+      isBooth: true,
+      pos: new THREE.Vector3(8.86, 1.74, -1.41),
+      target: new THREE.Vector3(7.5, 1.04, -1.41),
+      fov: 74,
     },
   },
   animationShots: [
@@ -2995,10 +3335,10 @@ export const hall1Definition = {
       label: 'Тележка сзади',
       duration: 7.0,
       type: 'dolly',
-      fromPos: [7.55, 2.02, -1.2],
-      toPos: [7.55, 2.02, 1.4],
-      fromTarget: [-6.3, 1.75, 0.2],
-      toTarget: [-6.3, 1.75, -0.2],
+      fromPos: [8.25, 2.02, -1.2],
+      toPos: [8.25, 2.02, 1.4],
+      fromTarget: [-7.0, 1.75, 0.2],
+      toTarget: [-7.0, 1.75, -0.2],
       fromFov: 36,
       toFov: 36,
     },
@@ -3008,11 +3348,11 @@ export const hall1Definition = {
       label: 'Кран справа (дальний)',
       duration: 7.5,
       type: 'crane',
-      fromPos: [1.2, 1.25, -2.75],
-      toPos: [-0.65, 2.85, -1.75],
+      fromPos: [0.5, 1.25, -2.75],
+      toPos: [-1.35, 2.85, -1.75],
       arcOffset: [0.3, 0.25, -0.25],
-      fromTarget: [-6.5, 1.5, 0.25],
-      toTarget: [-6.95, 1.55, -0.15],
+      fromTarget: [-7.2, 1.5, 0.25],
+      toTarget: [-7.65, 1.55, -0.15],
       fromFov: 43,
       toFov: 39,
     },
@@ -3025,6 +3365,12 @@ export const hall1Definition = {
       materials,
       freeColorFaceMats,
       ledMeta,
+      boothInteractiveGroup,
+      boothStations,
+      boothScreenMats,
+      boothScreenTex,
+      tvFreeshowCanvas,
+      tvFreeshowTex,
       wallNegX,
       wallPosX,
       wallNegZ,
@@ -3123,12 +3469,29 @@ export const hall1Definition = {
       lights,
       materials,
       ledMeta,
+      boothInteractiveGroup,
+      boothStations,
+      tvFreeshowCanvas,
+      markFreeshowTvUpdated() {
+        tvFreeshowTex.needsUpdate = true;
+      },
+      setBoothHover(stationId) {
+        Object.entries(boothStations).forEach(([id, info]) => {
+          if (info?.mat) {
+            const hovered = id === stationId;
+            info.mat.emissiveIntensity = hovered
+              ? info.baseEmissive + (id === 'x32' ? 0.38 : 0.52)
+              : info.baseEmissive;
+          }
+        });
+      },
       applyState({
         chamberState = null,
         stageDimmer = null,
         houseDimmer = null,
         screenEnabled = false,
         screenHasVideo = false,
+        freeshowActive = false,
       }) {
         const hLvl = Math.max(
           0,
@@ -3253,19 +3616,23 @@ export const hall1Definition = {
           }
         }
 
-        // Ceiling-suspended 16:9 TV state: off / standby / alpha=0 hole-punch for CSS3D YouTube iframe
-        if (!screenEnabled) {
-          ledMeta.displayMesh.material = materials.tvOffMat;
-          lights.tvScreenLight.visible = false;
-          lights.tvScreenLight.intensity = 0;
-        } else if (!screenHasVideo) {
-          ledMeta.displayMesh.material = materials.tvStandbyMat;
-          lights.tvScreenLight.visible = true;
-          lights.tvScreenLight.intensity = 1.4;
-        } else {
+        // Ceiling-suspended 16:9 TV state: YouTube hole-punch > FreeShow live slide > standby > off
+        if (screenEnabled && screenHasVideo) {
           ledMeta.displayMesh.material = materials.tvHoleMat;
           lights.tvScreenLight.visible = true;
           lights.tvScreenLight.intensity = 3.2;
+        } else if (freeshowActive) {
+          ledMeta.displayMesh.material = materials.tvFreeshowMat;
+          lights.tvScreenLight.visible = true;
+          lights.tvScreenLight.intensity = 2.6;
+        } else if (!screenEnabled) {
+          ledMeta.displayMesh.material = materials.tvOffMat;
+          lights.tvScreenLight.visible = false;
+          lights.tvScreenLight.intensity = 0;
+        } else {
+          ledMeta.displayMesh.material = materials.tvStandbyMat;
+          lights.tvScreenLight.visible = true;
+          lights.tvScreenLight.intensity = 1.4;
         }
 
         return { exposure, envIntensity };
@@ -3371,6 +3738,10 @@ export const hall1Definition = {
         return { ...lastCutawayState };
       },
       dispose() {
+        Object.values(boothScreenMats).forEach((m) => m?.dispose());
+        Object.values(boothScreenTex).forEach((t) => t?.dispose());
+        materials.tvFreeshowMat?.dispose();
+        tvFreeshowTex?.dispose();
         disposeObject3D(root);
       },
     };
